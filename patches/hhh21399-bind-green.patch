@@ -1,0 +1,128 @@
+diff --git a/hibernate-core/src/main/java/org/hibernate/dialect/sql/ast/internal/DB2zSqlAstTranslator.java b/hibernate-core/src/main/java/org/hibernate/dialect/sql/ast/internal/DB2zSqlAstTranslator.java
+index 7e1257e..b6a2ae9 100644
+--- a/hibernate-core/src/main/java/org/hibernate/dialect/sql/ast/internal/DB2zSqlAstTranslator.java
++++ b/hibernate-core/src/main/java/org/hibernate/dialect/sql/ast/internal/DB2zSqlAstTranslator.java
+@@ -8,11 +8,19 @@
+ import org.hibernate.dialect.sql.ast.spi.StandardDerivedTableRenderingSupport;
+ import org.hibernate.dialect.sql.ast.spi.StandardPaginationRenderingSupport;
+ import org.hibernate.dialect.sql.ast.spi.StandardReturningRenderingSupport;
++import org.hibernate.engine.spi.SessionFactoryImplementor;
++import org.hibernate.metamodel.mapping.JdbcMappingContainer;
++import org.hibernate.query.common.FetchClauseType;
+ import org.hibernate.query.sqm.ComparisonOperator;
+ import org.hibernate.sql.ast.spi.Statement;
+ import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
+ import org.hibernate.sql.ast.spi.query.expression.Expression;
++import org.hibernate.sql.ast.spi.query.expression.SelfRenderingExpression;
++import org.hibernate.sql.ast.spi.query.select.QueryPart;
++import org.hibernate.sql.ast.spi.translation.SqlAstNodeRenderingMode;
++import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
+ import org.hibernate.sql.exec.spi.JdbcOperation;
++import org.hibernate.sql.spi.SqlAppender;
+ 
+ import static org.hibernate.dialect.DB2zDialect.DB2_LUW_VERSION;
+ 
+@@ -42,6 +50,43 @@ protected PaginationRenderingSupport getPaginationRenderingSupport() {
+ 				: standard.determinePlan( request );
+ 	}
+ 
++	@Override
++	protected void emulateFetchOffsetWithWindowFunctions(
++			QueryPart queryPart,
++			Expression offsetExpression,
++			Expression fetchExpression,
++			FetchClauseType fetchClauseType,
++			boolean emulateFetchClause) {
++		// The row-number upper bound adds offset and fetch. Db2 for z/OS does not
++		// allow both operands of that addition to be untyped parameter markers.
++		final var fetch = !queryPart.isRoot() && emulateFetchClause
++				&& offsetExpression != null && fetchExpression != null
++				? new TypedWindowFetch( fetchExpression )
++				: fetchExpression;
++		super.emulateFetchOffsetWithWindowFunctions(
++				queryPart,
++				offsetExpression,
++				fetch,
++				fetchClauseType,
++				emulateFetchClause
++		);
++	}
++
++	private record TypedWindowFetch(Expression expression) implements SelfRenderingExpression {
++		@Override
++		public JdbcMappingContainer getExpressionType() {
++			return expression.getExpressionType();
++		}
++
++		@Override
++		public void renderToSql(
++				SqlAppender sqlAppender,
++				SqlAstTranslator<?> walker,
++				SessionFactoryImplementor sessionFactory) {
++			walker.render( expression, SqlAstNodeRenderingMode.NO_UNTYPED );
++		}
++	}
++
+ 	@Override
+ 	protected DerivedTableRenderingSupport getDerivedTableRenderingSupport() {
+ 		return StandardDerivedTableRenderingSupport.DB2_ZOS;
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/sql/ast/SqlAstTranslatorPaginationTests.java b/hibernate-core/src/test/java/org/hibernate/orm/test/sql/ast/SqlAstTranslatorPaginationTests.java
+index 05b8061..3a65455 100644
+--- a/hibernate-core/src/test/java/org/hibernate/orm/test/sql/ast/SqlAstTranslatorPaginationTests.java
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/sql/ast/SqlAstTranslatorPaginationTests.java
+@@ -27,6 +27,7 @@
+ import org.hibernate.query.internal.QueryOptionsImpl;
+ import org.hibernate.query.sqm.SetOperator;
+ import org.hibernate.spi.NavigablePath;
++import org.hibernate.sql.ast.internal.ParameterMarkerStrategyStandard;
+ import org.hibernate.sql.ast.spi.creation.SqlAliasBaseConstant;
+ import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+ import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
+@@ -39,8 +40,10 @@
+ import org.hibernate.sql.ast.spi.query.select.QuerySpec;
+ import org.hibernate.sql.ast.spi.query.select.SelectStatement;
+ import org.hibernate.sql.ast.spi.query.select.SortSpecification;
++import org.hibernate.sql.exec.internal.JdbcParameterImpl;
+ import org.hibernate.sql.exec.internal.JdbcSelectWithActions;
+ import org.hibernate.sql.exec.spi.JdbcOperation;
++import org.hibernate.sql.exec.spi.JdbcParameterBinder;
+ import org.hibernate.sql.exec.spi.JdbcSelect;
+ import org.hibernate.sql.results.internal.SqlSelectionImpl;
+ import org.hibernate.type.BasicType;
+@@ -240,6 +243,36 @@ void db2LuwKeepsNativeOffsetInASubquery() {
+ 				.doesNotContain( "row_number()" );
+ 	}
+ 
++	@Test
++	@Jira( "https://hibernate.atlassian.net/browse/HHH-21399" )
++	void db2ZosTypesBoundOperandsInASubqueryPage() {
++		final var dialect = new DB2zDialect();
++		final var fixture = new Fixture( dialect );
++		when( fixture.factory.getJdbcServices().getParameterMarkerStrategy() )
++				.thenReturn( ParameterMarkerStrategyStandard.INSTANCE );
++		final var offset = new JdbcParameterImpl( fixture.integerType );
++		final var fetch = new JdbcParameterImpl( fixture.integerType );
++		final var nested = fixture.querySpec( false, "archived_item", "a" );
++		nested.addSortSpecification( new SortSpecification(
++				new ColumnReference( "a", "id", false, null, fixture.integerType ),
++				SortDirection.ASCENDING ) );
++		nested.setOffsetClauseExpression( offset );
++		nested.setFetchClauseExpression( fetch, FetchClauseType.ROWS_ONLY );
++		final var root = fixture.querySpec( true, "work_item", "w" );
++		root.applyPredicate( new ExistsPredicate(
++				nested, false, fixture.types.getBasicTypeRegistry().resolve( StandardBasicTypes.BOOLEAN ) ) );
++		final var operation = dialect.getSqlAstTranslatorFactory()
++				.buildTranslator( fixture.request( new SelectStatement( root ) ) )
++				.translate( null, new QueryOptionsImpl() );
++
++		assertThat( operation.getSqlString() )
++				.contains( "?" )
++				.doesNotContain( " offset " )
++				.doesNotContainPattern( "\\?\\s*\\+\\s*\\?" );
++		assertThat( new ArrayList<JdbcParameterBinder>( operation.getParameterBinders() ) )
++				.containsExactly( offset.getParameterBinder(), fetch.getParameterBinder(), offset.getParameterBinder() );
++	}
++
+ 	private static String renderDb2Page(Dialect dialect, boolean subquery, boolean fetch) {
+ 		final var fixture = new Fixture( dialect );
+ 		final var paginated = fixture.querySpec( !subquery, "archived_item", "a" );
