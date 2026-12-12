@@ -1,0 +1,64 @@
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/sql/ast/SqlAstTranslatorPaginationTests.java b/hibernate-core/src/test/java/org/hibernate/orm/test/sql/ast/SqlAstTranslatorPaginationTests.java
+index 7f9ff30..89f9dee 100644
+--- a/hibernate-core/src/test/java/org/hibernate/orm/test/sql/ast/SqlAstTranslatorPaginationTests.java
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/sql/ast/SqlAstTranslatorPaginationTests.java
+@@ -4,6 +4,7 @@
+ import java.util.ArrayList;
+ import java.util.List;
+ 
++import org.hibernate.dialect.DB2zDialect;
+ import org.hibernate.dialect.Dialect;
+ import org.hibernate.dialect.OracleDialect;
+ import org.hibernate.dialect.PostgreSQLDialect;
+@@ -26,10 +27,12 @@
+ import org.hibernate.query.sqm.SetOperator;
+ import org.hibernate.spi.NavigablePath;
+ import org.hibernate.sql.ast.spi.creation.SqlAliasBaseConstant;
++import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+ import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
+ import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+ import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
+ import org.hibernate.sql.ast.spi.query.from.TableGroupProducer;
++import org.hibernate.sql.ast.spi.query.predicate.ExistsPredicate;
+ import org.hibernate.sql.ast.spi.query.select.QueryGroup;
+ import org.hibernate.sql.ast.spi.query.select.QueryPart;
+ import org.hibernate.sql.ast.spi.query.select.QuerySpec;
+@@ -43,6 +46,8 @@
+ import org.hibernate.type.StandardBasicTypes;
+ import org.hibernate.type.spi.TypeConfiguration;
+ 
++import org.hibernate.testing.orm.junit.Jira;
++
+ import org.junit.jupiter.api.Test;
+ 
+ import static org.assertj.core.api.Assertions.assertThat;
+@@ -202,6 +207,29 @@ void oracleRendersNoOffsetForAnUnsortedBranch() {
+ 		assertThat( operation.getSqlString() ).doesNotContain( "offset" );
+ 	}
+ 
++	@Test
++	@Jira( "https://hibernate.atlassian.net/browse/HHH-21399" )
++	void db2ZosUsesRowNumberingForAnOffsetInASubquery() {
++		final var dialect = new DB2zDialect();
++		final var fixture = new Fixture( dialect );
++		final var nested = fixture.querySpec( false, "archived_item", "a" );
++		nested.addSortSpecification( new SortSpecification(
++				new ColumnReference( "a", "id", false, null, fixture.integerType ),
++				SortDirection.ASCENDING ) );
++		nested.setOffsetClauseExpression( fixture.literal( 1 ) );
++		nested.setFetchClauseExpression( fixture.literal( 2 ), FetchClauseType.ROWS_ONLY );
++		final var root = fixture.querySpec( true, "work_item", "w" );
++		root.applyPredicate( new ExistsPredicate(
++				nested, false, fixture.types.getBasicTypeRegistry().resolve( StandardBasicTypes.BOOLEAN ) ) );
++		final var operation = dialect.getSqlAstTranslatorFactory()
++				.buildTranslator( fixture.request( new SelectStatement( root ) ) )
++				.translate( null, new QueryOptionsImpl() );
++
++		assertThat( operation.getSqlString() )
++				.doesNotContain( " offset " )
++				.contains( "row_number() over(order by a.id", ".rn<=1+2", ".rn>1" );
++	}
++
+ 	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 	// Support
+ 
