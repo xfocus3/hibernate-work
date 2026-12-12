@@ -3,8 +3,10 @@ package org.hibernate.dialect.sql.ast.internal;
 import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.sql.ast.spi.DB2SqlAstTranslator;
 import org.hibernate.dialect.sql.ast.spi.DerivedTableRenderingSupport;
+import org.hibernate.dialect.sql.ast.spi.PaginationRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.ReturningRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.StandardDerivedTableRenderingSupport;
+import org.hibernate.dialect.sql.ast.spi.StandardPaginationRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.StandardReturningRenderingSupport;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.sql.ast.spi.Statement;
@@ -29,6 +31,15 @@ public class DB2zSqlAstTranslator<T extends JdbcOperation> extends DB2SqlAstTran
 	protected void renderComparison(Expression lhs, ComparisonOperator operator, Expression rhs) {
 		// Supported at least since DB2 z/OS 9.0
 		renderComparisonStandard( lhs, operator, rhs );
+	}
+
+	@Override
+	protected PaginationRenderingSupport getPaginationRenderingSupport() {
+		final var standard = super.getPaginationRenderingSupport();
+		// Db2 for z/OS permits OFFSET only on the outermost fullselect.
+		return request -> !request.queryPart().isRoot() && request.hasOffset()
+				? StandardPaginationRenderingSupport.WINDOW.determinePlan( request )
+				: standard.determinePlan( request );
 	}
 
 	@Override
