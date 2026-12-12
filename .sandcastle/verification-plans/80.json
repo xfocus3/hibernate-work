@@ -1,0 +1,17 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "formatChecks",
+    ":hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.sql.ast.SqlAstTranslatorPaginationTests",
+    "--tests",
+    "org.hibernate.orm.test.sql.ast.SqlAstTranslatorNestedPaginationTests",
+    "--tests",
+    "org.hibernate.orm.test.pagination.SubqueryPaginationTest",
+    "-Pdb=h2"
+  ],
+  "reason": "HHH-21399: verify the exact work PR head with Db2 z/OS nested-offset SQL rendering, legal z/OS top-level pagination, and unchanged Db2 LUW rendering. Exercise neighboring pagination paths and formatting. H2 profile is not Db2 for z/OS execution."
+}
