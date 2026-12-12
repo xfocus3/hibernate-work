@@ -4,6 +4,8 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.hibernate.dialect.DB2Dialect;
+import org.hibernate.dialect.DB2zDialect;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
@@ -26,10 +28,12 @@ import org.hibernate.query.internal.QueryOptionsImpl;
 import org.hibernate.query.sqm.SetOperator;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBaseConstant;
+import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroupProducer;
+import org.hibernate.sql.ast.spi.query.predicate.ExistsPredicate;
 import org.hibernate.sql.ast.spi.query.select.QueryGroup;
 import org.hibernate.sql.ast.spi.query.select.QueryPart;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
@@ -42,6 +46,8 @@ import org.hibernate.sql.results.internal.SqlSelectionImpl;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.spi.TypeConfiguration;
+
+import org.hibernate.testing.orm.junit.Jira;
 
 import org.junit.jupiter.api.Test;
 
@@ -200,6 +206,63 @@ class SqlAstTranslatorPaginationTests {
 				fixture.request( new SelectStatement( group ) ) ).translate( null, new QueryOptionsImpl() );
 
 		assertThat( operation.getSqlString() ).doesNotContain( "offset" );
+	}
+
+	@Test
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21399" )
+	void db2ZosUsesRowNumberingForAnOffsetInASubquery() {
+		assertThat( renderDb2Page( new DB2zDialect(), true, true ) )
+				.doesNotContain( " offset " )
+				.contains( "row_number() over(order by a.id", ".rn<=1+2", ".rn>1" );
+	}
+
+	@Test
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21399" )
+	void db2ZosUsesRowNumberingForAnOffsetWithoutFetchInASubquery() {
+		assertThat( renderDb2Page( new DB2zDialect(), true, false ) )
+				.doesNotContain( " offset ", ".rn<=" )
+				.contains( "row_number() over(order by a.id", ".rn>1" );
+	}
+
+	@Test
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21399" )
+	void db2ZosKeepsNativeOffsetAtTheRoot() {
+		assertThat( renderDb2Page( new DB2zDialect(), false, true ) )
+				.endsWith( "offset 1 rows fetch first 2 rows only" )
+				.doesNotContain( "row_number()" );
+	}
+
+	@Test
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21399" )
+	void db2LuwKeepsNativeOffsetInASubquery() {
+		assertThat( renderDb2Page( new DB2Dialect(), true, true ) )
+				.contains( "offset 1 rows fetch first 2 rows only" )
+				.doesNotContain( "row_number()" );
+	}
+
+	private static String renderDb2Page(Dialect dialect, boolean subquery, boolean fetch) {
+		final var fixture = new Fixture( dialect );
+		final var paginated = fixture.querySpec( !subquery, "archived_item", "a" );
+		paginated.addSortSpecification( new SortSpecification(
+				new ColumnReference( "a", "id", false, null, fixture.integerType ),
+				SortDirection.ASCENDING ) );
+		paginated.setOffsetClauseExpression( fixture.literal( 1 ) );
+		if ( fetch ) {
+			paginated.setFetchClauseExpression( fixture.literal( 2 ), FetchClauseType.ROWS_ONLY );
+		}
+		final QuerySpec root;
+		if ( subquery ) {
+			root = fixture.querySpec( true, "work_item", "w" );
+			root.applyPredicate( new ExistsPredicate(
+					paginated, false, fixture.types.getBasicTypeRegistry().resolve( StandardBasicTypes.BOOLEAN ) ) );
+		}
+		else {
+			root = paginated;
+		}
+		return dialect.getSqlAstTranslatorFactory()
+				.buildTranslator( fixture.request( new SelectStatement( root ) ) )
+				.translate( null, new QueryOptionsImpl() )
+				.getSqlString();
 	}
 
 	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
