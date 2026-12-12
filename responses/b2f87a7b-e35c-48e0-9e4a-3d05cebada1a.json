@@ -1,0 +1,11 @@
+{
+  "id": "b2f87a7b-e35c-48e0-9e4a-3d05cebada1a",
+  "requestHash": "fbb2031b03953846dea12e222f102ba269156c0a433dde2288eee5b9827e64fb",
+  "runId": "48996862433",
+  "runAttempt": "1",
+  "head": "bbf4da2ae24b5da1178ba02e2e581162dacde8e9",
+  "resultHead": "bbf4da2ae24b5da1178ba02e2e581162dacde8e9",
+  "changedPaths": [],
+  "status": "completed",
+  "stdout": "# Explore batch: #79 only\n\n## #79 · HHH-21399 · easy-call\nNo duplicate in this batch. The older HHH-15042 change protects legal top-level pagination; it is not this nested case.\n\n**Difficulty:** focused dialect routing change plus SQL-rendering coverage. **Two-way:** no schema, public API, or configuration change is needed; preserve existing legal syntax.\n\nAt the pinned main revision, DB2zDialect constructs DB2zSqlAstTranslator. That translator inherits DB2SqlAstTranslator's getPaginationRenderingSupport(), whose plan uses Window(true) for non-ROWS_ONLY fetches and OffsetFetch(true) otherwise. This accounts for a native nested OFFSET plan on z/OS when the SQM query is expressed as a normally paginated nested query part; the reporter saw SQLSTATE 42601 on 7.4. No JDBC test was run and the reporter's SQL was not executed here.\n\nLikely change: override the pagination strategy only in DB2zSqlAstTranslator. Use the existing window-emulation path for nested query parts with an effective offset; delegate all other cases to the existing DB2 policy. PaginationRenderingRequest exposes queryPart(), hasOffset(), and row-numbering context. Verify how the root flag works for both subqueries and query groups before choosing the guard; do not confuse set-operation nesting with all subqueries or alter the native limit handler. Verify the emulation preserves ordered bounds and existing WITH TIES / PERCENT behavior.\n\nVerification: RED on unchanged main for rendered HQL subquery SQL with a deterministic ORDER BY, offset and fetch; GREEN without nested native OFFSET and with correct row bounds. Add z/OS top-level and LUW nested controls, plus an offset-only case if the path supports it. Compile, format and run focused dialect checks. Record any real Db2 for z/OS result separately; 7.4 needs a separate equivalent approach because current main's pagination SPI is newer.\n\n<promise>COMPLETE</promise>"
+}
