@@ -1,0 +1,47 @@
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/sql/ast/SqlAstTranslatorPaginationTests.java b/hibernate-core/src/test/java/org/hibernate/orm/test/sql/ast/SqlAstTranslatorPaginationTests.java
+index 05b8061..6b6ffea 100644
+--- a/hibernate-core/src/test/java/org/hibernate/orm/test/sql/ast/SqlAstTranslatorPaginationTests.java
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/sql/ast/SqlAstTranslatorPaginationTests.java
+@@ -39,8 +39,10 @@
+ import org.hibernate.sql.ast.spi.query.select.QuerySpec;
+ import org.hibernate.sql.ast.spi.query.select.SelectStatement;
+ import org.hibernate.sql.ast.spi.query.select.SortSpecification;
++import org.hibernate.sql.exec.internal.JdbcParameterImpl;
+ import org.hibernate.sql.exec.internal.JdbcSelectWithActions;
+ import org.hibernate.sql.exec.spi.JdbcOperation;
++import org.hibernate.sql.exec.spi.JdbcParameterBinder;
+ import org.hibernate.sql.exec.spi.JdbcSelect;
+ import org.hibernate.sql.results.internal.SqlSelectionImpl;
+ import org.hibernate.type.BasicType;
+@@ -240,6 +242,31 @@ void db2LuwKeepsNativeOffsetInASubquery() {
+ 				.doesNotContain( "row_number()" );
+ 	}
+ 
++	@Test
++	@Jira( "https://hibernate.atlassian.net/browse/HHH-21399" )
++	void db2ZosTypesBoundOperandsInASubqueryPage() {
++		final var dialect = new DB2zDialect();
++		final var fixture = new Fixture( dialect );
++		final var offset = new JdbcParameterImpl( fixture.integerType );
++		final var fetch = new JdbcParameterImpl( fixture.integerType );
++		final var nested = fixture.querySpec( false, "archived_item", "a" );
++		nested.addSortSpecification( new SortSpecification(
++				new ColumnReference( "a", "id", false, null, fixture.integerType ),
++				SortDirection.ASCENDING ) );
++		nested.setOffsetClauseExpression( offset );
++		nested.setFetchClauseExpression( fetch, FetchClauseType.ROWS_ONLY );
++		final var root = fixture.querySpec( true, "work_item", "w" );
++		root.applyPredicate( new ExistsPredicate(
++				nested, false, fixture.types.getBasicTypeRegistry().resolve( StandardBasicTypes.BOOLEAN ) ) );
++		final var operation = dialect.getSqlAstTranslatorFactory()
++				.buildTranslator( fixture.request( new SelectStatement( root ) ) )
++				.translate( null, new QueryOptionsImpl() );
++
++		assertThat( operation.getSqlString() ).doesNotContain( " offset ", "?+?" );
++		assertThat( new ArrayList<JdbcParameterBinder>( operation.getParameterBinders() ) )
++				.containsExactly( offset.getParameterBinder(), fetch.getParameterBinder(), offset.getParameterBinder() );
++	}
++
+ 	private static String renderDb2Page(Dialect dialect, boolean subquery, boolean fetch) {
+ 		final var fixture = new Fixture( dialect );
+ 		final var paginated = fixture.querySpec( !subquery, "archived_item", "a" );
