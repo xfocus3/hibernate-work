@@ -1,0 +1,14 @@
+{
+  "id": "1d5ab1f0-29bf-4aff-a2fd-4024a0c641ae",
+  "requestHash": "280457bd087a2a682215faf5e438d1efc11675e96327c4586f84fac2a3727bed",
+  "runId": "48997472558",
+  "runAttempt": "1",
+  "head": "bbf4da2ae24b5da1178ba02e2e581162dacde8e9",
+  "resultHead": "52b17fae5ac9836eed436108c6b1523f21af8a3f",
+  "changedPaths": [
+    "hibernate-core/src/main/java/org/hibernate/dialect/sql/ast/internal/DB2zSqlAstTranslator.java",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/sql/ast/SqlAstTranslatorPaginationTests.java"
+  ],
+  "status": "completed",
+  "stdout": "HHH-21399: Db2 for z/OS now selects existing window emulation only for non-root query parts containing an offset. Top-level z/OS and nested LUW retain native pagination. Added regression, offset-only coverage, and z/OS/LUW native controls to the existing SQL AST pagination fixture.\n\nRED on bbf4da2 with test-only patch: run 48998216319, one intended assertion failure on the rendered nested OFFSET, zero errors/skips. GREEN: run 48998835295, formatChecks and 22 tests across SqlAstTranslatorPaginationTests, SqlAstTranslatorNestedPaginationTests and SubqueryPaginationTest passed, zero failures/errors/skips; JDK 25, H2 test profile. Artifact reports tested tree 56659e6fc2d5fb8cd5bbdf6e8ddffee5a9fd871e. This is SQL-rendering and focused H2 evidence, not execution against Db2 for z/OS. Only the two intended files differ from the pinned base.\n\n<promise>COMPLETE</promise>"
+}
