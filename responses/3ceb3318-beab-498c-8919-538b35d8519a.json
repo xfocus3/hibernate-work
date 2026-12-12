@@ -1,0 +1,11 @@
+{
+  "id": "3ceb3318-beab-498c-8919-538b35d8519a",
+  "requestHash": "5c65d0d9fce627b06888489ac84230042ea0bff3c184bb473563ced9b8c2f3e4",
+  "runId": "48996862433",
+  "runAttempt": "1",
+  "head": "bbf4da2ae24b5da1178ba02e2e581162dacde8e9",
+  "resultHead": "bbf4da2ae24b5da1178ba02e2e581162dacde8e9",
+  "changedPaths": [],
+  "status": "completed",
+  "stdout": "<output>\n{\n  \"issues\": [\n    {\n      \"number\": 79,\n      \"tag\": \"easy-call\",\n      \"duplicate_of\": null,\n      \"comment\": \"**easy-call:** route nested z/OS offsets through existing window emulation, preserving legal outermost pagination.\\n\\n**Blast radius:** the z/OS SQL AST translator and focused SQL-rendering tests. **Two-way:** no schema, public API, or configuration change is needed.\\n\\n- At pinned main, DB2zDialect constructs DB2zSqlAstTranslator, which inherits DB2SqlAstTranslator's pagination plan. That plan uses native OffsetFetch(true) for ordinary row limits and Window(true) for non-ROWS_ONLY fetches. The issue reports SQLSTATE 42601 for nested OFFSET on 7.4; no z/OS connection or runtime test was used in this exploration.\\n- Override plan selection only for Db2 z/OS. Use window emulation for a nested query part with an effective offset, and delegate other cases to retain top-level and LUW behavior. Check query-part root semantics and existing row-numbering guards before implementing; set-operation nesting alone does not identify every subquery.\\n- RED/GREEN: capture SQL for a deterministic ordered nested HQL query with offset/fetch. Verify correct bounds and no native nested OFFSET; compare legal z/OS top-level and unchanged LUW rendering. Exercise offset-only if the path supports it; preserve existing WITH TIES / PERCENT handling. Run focused tests and formatting, and report real Db2 for z/OS execution separately.\\n\\nNo duplicate in this batch. The older HHH-15042 change protects legal top-level offsets. A 7.4 backport needs its own implementation and verification because main uses the newer pagination SPI.\"\n    }\n  ],\n  \"patterns\": \"\"\n}\n</output>"
+}
