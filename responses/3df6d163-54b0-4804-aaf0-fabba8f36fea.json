@@ -1,0 +1,11 @@
+{
+  "id": "3df6d163-54b0-4804-aaf0-fabba8f36fea",
+  "requestHash": "645c4924527120cfc9ce973612cf80d8d47836be70d306bffaf546f464337a21",
+  "runId": "49088511030",
+  "runAttempt": "1",
+  "head": "f0e2b6115cf0ed7c1cf30dd0e10f82b62d69ee79",
+  "resultHead": "f0e2b6115cf0ed7c1cf30dd0e10f82b62d69ee79",
+  "changedPaths": [],
+  "status": "completed",
+  "stdout": "Reviewed the exact four-file diff at f0e2b61; no change needed. Writer and reader share the digest of the full case-sensitive lookup key, and the entity-name index remains untouched. The reader keeps source before classpath and validates legacy declaration spellings and qualified aliases before accepting a legacy hit. Scoped checks passed on the unchanged head: three enum-index regressions, one neighboring separate-compilation test, and formatting. No native case-insensitive filesystem or full integration-suite run. This change reads legacy indexes; older processors are not guaranteed to read newly generated indexes.\n\n<output>{\"summary\":\"Reviewed the exact four-file diff at f0e2b61; no change needed. Writer and reader share the digest of the full case-sensitive lookup key, and the entity-name index remains untouched. The reader keeps source before classpath and validates legacy declaration spellings and qualified aliases before accepting a legacy hit. Scoped checks passed on the unchanged head: three enum-index regressions, one neighboring separate-compilation test, and formatting. No native case-insensitive filesystem or full integration-suite run. This change reads legacy indexes; older processors are not guaranteed to read newly generated indexes.\",\"inlineComments\":[],\"replies\":[]}</output>\n\n<promise>COMPLETE</promise>"
+}
