@@ -1,0 +1,11 @@
+{
+  "id": "788aebc6-ab02-4d46-8ce7-b7f48f020581",
+  "requestHash": "2e0c55c0de9567ebf688ec5803d9460e07fb14eaa03c88e53d7c0c074f1759be",
+  "runId": "49086392788",
+  "runAttempt": "1",
+  "head": "bbf4da2ae24b5da1178ba02e2e581162dacde8e9",
+  "resultHead": "bbf4da2ae24b5da1178ba02e2e581162dacde8e9",
+  "changedPaths": [],
+  "status": "completed",
+  "stdout": "<output>{\"issues\":[{\"number\":81,\"tag\":\"easy-call\",\"duplicate_of\":null,\"comment\":\"**easy-call**: use case-safe resource keys for the generated enum-value index, without changing enum spelling.\\n\\n**Blast radius:** the annotation processor only. On the requested revision, HibernateProcessor writes `'.' + valueName` as the resource name, and ProcessorSessionFactory looks up exact in-memory keys before falling back to SOURCE_OUTPUT and CLASS_PATH. Therefore `.CONTENT` and `.Content` alias on a case-insensitive output. The code check establishes the collision, not a separately reproduced HQL validation failure. No runtime ORM, mapping or database schema change.\\n\\n**Two-way door if additive:** use a dedicated versioned resource namespace and a deterministic case-safe encoding of the full lookup key on both write and read. Keep read compatibility with legacy generated indexes; do not silently return an enum for the wrong spelling from a case-folded legacy resource. Validate legacy candidates against actual enum declarations when practical and retain normal lookup ordering and same-spelling sets. Do not promise that older processor versions can read a new-format dependency. Check whether a mixed-version compatibility requirement would change the proposed migration before widening the patch. A clean rebuild refreshes generated artifacts.\\n\\n**Verification:** use a small annotation-processor integration fixture with `Kind.CONTENT` and `Reason.Content`, distinct through generated-resource lookup under case folding. First establish RED on unchanged code, then GREEN for both spellings, qualified lookup and existing shared-spelling ambiguity. Include a legacy classpath fallback control, and run focused processor tests plus formatting. Do not count a native case-insensitive filesystem run unless one was performed.\\n\\nNo duplicates in this batch.\"}],\"patterns\":\"\"}</output>"
+}
