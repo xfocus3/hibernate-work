@@ -1,0 +1,21 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "formatChecks",
+    ":hibernate-processor:test",
+    "--tests",
+    "org.hibernate.processor.test.enumindex.EnumIndexCaseTest",
+    "--tests",
+    "org.hibernate.processor.test.separatecompilationunits.SeparateCompilationUnitsTest",
+    "-x",
+    ":hibernate-processor:jakartaDataTest",
+    "-x",
+    ":hibernate-processor:integrationTest",
+    "-x",
+    ":hibernate-processor:dataIntegrationTest",
+    "-Pdb=h2"
+  ],
+  "reason": "HHH-21380: verify the exact work PR head with case-folded generated paths, qualified and ambiguous enum lookups, safe legacy classpath fallback, neighboring separate compilation, and formatting. The case folding is deterministic and does not claim a native case-insensitive filesystem; unrelated integration suites are excluded."
+}
