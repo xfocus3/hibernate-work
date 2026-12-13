@@ -1,0 +1,227 @@
+diff --git a/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/enumindex/EnumIndexCaseTest.java b/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/enumindex/EnumIndexCaseTest.java
+new file mode 100644
+--- /dev/null
++++ b/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/enumindex/EnumIndexCaseTest.java
+@@ -0,0 +1,61 @@
++package org.hibernate.processor.test.enumindex;
++
++import java.io.File;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.ArrayList;
++import java.util.Locale;
++
++import org.hibernate.processor.test.util.TestUtil;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.api.io.TempDir;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++class EnumIndexCaseTest {
++	@Test
++	void generatesDistinctResourcesForCaseDistinctEnumValues(@TempDir Path temp) throws Exception {
++		final var classes = Files.createDirectory( temp.resolve( "classes" ) );
++		final var sources = Files.createDirectory( temp.resolve( "generated" ) );
++		final var entity = Files.writeString( temp.resolve( "Sample.java" ), """
++				package example;
++				import jakarta.persistence.Entity;
++				import jakarta.persistence.Id;
++				@Entity
++				public class Sample {
++					@Id long id;
++					Kind kind;
++					Reason reason;
++				}
++				enum Kind { CONTENT }
++				enum Reason { Content }
++				""" );
++		TestUtil.compile( classes.toFile(), sources.toFile(), new File[] { entity.toFile() } );
++
++		final var enumResources = new ArrayList<Path>();
++		boolean foundKind = false;
++		boolean foundReason = false;
++		try ( var files = Files.walk( sources ) ) {
++			for ( final var file : files.filter( Files::isRegularFile ).toList() ) {
++				final var content = Files.readString( file ).strip();
++				if ( content.startsWith( "example.Kind" ) ) {
++					foundKind = true;
++					enumResources.add( sources.relativize( file ) );
++				}
++				else if ( content.startsWith( "example.Reason" ) ) {
++					foundReason = true;
++					enumResources.add( sources.relativize( file ) );
++				}
++			}
++		}
++
++		assertTrue( foundKind, "The index should preserve the CONTENT entry" );
++		assertTrue( foundReason, "The index should preserve the Content entry" );
++		assertEquals(
++				(long) enumResources.size(),
++				enumResources.stream().map( path -> path.toString().toLowerCase( Locale.ROOT ) ).distinct().count(),
++				() -> "Generated enum resource paths collide on a case-insensitive filesystem: " + enumResources
++		);
++	}
++}
+diff --git a/tooling/metamodel-generator/src/main/java/org/hibernate/processor/HibernateProcessor.java b/tooling/metamodel-generator/src/main/java/org/hibernate/processor/HibernateProcessor.java
+--- a/tooling/metamodel-generator/src/main/java/org/hibernate/processor/HibernateProcessor.java
++++ b/tooling/metamodel-generator/src/main/java/org/hibernate/processor/HibernateProcessor.java
+@@ -9,6 +9,7 @@
+ import org.hibernate.processor.model.Metamodel;
+ import org.hibernate.processor.spi.HibernateProcessorExtension;
+ import org.hibernate.processor.util.Constants;
++import org.hibernate.processor.util.EnumValueIndex;
+ import org.hibernate.processor.xml.JpaDescriptorParser;
+ 
+ import javax.annotation.processing.AbstractProcessor;
+@@ -1028,8 +1029,8 @@
+ 				try (Writer writer = processingEnvironment.getFiler()
+ 						.createResource(
+ 								StandardLocation.SOURCE_OUTPUT,
+-								ENTITY_INDEX,
+-								'.' + valueName,
++								EnumValueIndex.RESOURCE_PACKAGE,
++								EnumValueIndex.resourceName( valueName ),
+ 								elementUtils.getTypeElement( enumTypeNames.iterator().next() )
+ 						)
+ 						.openWriter()) {
+diff --git a/tooling/metamodel-generator/src/main/java/org/hibernate/processor/validation/ProcessorSessionFactory.java b/tooling/metamodel-generator/src/main/java/org/hibernate/processor/validation/ProcessorSessionFactory.java
+--- a/tooling/metamodel-generator/src/main/java/org/hibernate/processor/validation/ProcessorSessionFactory.java
++++ b/tooling/metamodel-generator/src/main/java/org/hibernate/processor/validation/ProcessorSessionFactory.java
+@@ -8,6 +8,7 @@
+ import org.hibernate.dialect.Dialect;
+ import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
+ import org.hibernate.metamodel.mapping.EntityVersionMapping;
++import org.hibernate.processor.util.EnumValueIndex;
+ import org.hibernate.type.BasicType;
+ import org.hibernate.type.CollectionType;
+ import org.hibernate.type.CompositeType;
+@@ -55,6 +56,7 @@
+ import java.util.Set;
+ 
+ import static java.util.Arrays.stream;
++import static java.util.stream.Collectors.toUnmodifiableSet;
+ import static org.hibernate.internal.util.StringHelper.qualify;
+ import static org.hibernate.internal.util.StringHelper.split;
+ import static org.hibernate.processor.util.Constants.JAVA_OBJECT;
+@@ -269,19 +271,42 @@
+ 	}
+ 
+ 	private @Nullable Set<String> getIndexedEnumTypesByValue(String value) {
+-		try (Reader reader = filer.getResource( StandardLocation.SOURCE_OUTPUT, ENTITY_INDEX, value )
+-				.openReader( true ); BufferedReader buffered = new BufferedReader( reader )) {
+-			return Set.of( split( " ", buffered.readLine() ) );
++		final var resourceName = EnumValueIndex.resourceName( value );
++		final var source = readEnumIndex( StandardLocation.SOURCE_OUTPUT, EnumValueIndex.RESOURCE_PACKAGE, resourceName );
++		if ( source != null ) {
++			return source;
++		}
++		final var legacySource = readLegacyEnumIndex( StandardLocation.SOURCE_OUTPUT, value, value );
++		if ( legacySource != null ) {
++			return legacySource;
++		}
++		final var classPath = readEnumIndex( StandardLocation.CLASS_PATH, EnumValueIndex.RESOURCE_PACKAGE, resourceName );
++		return classPath != null ? classPath : readLegacyEnumIndex( StandardLocation.CLASS_PATH, '.' + value, value );
++	}
++
++	private @Nullable Set<String> readLegacyEnumIndex(StandardLocation location, String resourceName, String key) {
++		final var types = readEnumIndex( location, ENTITY_INDEX, resourceName );
++		if ( types == null ) {
++			return null;
++		}
++		final var matching = types.stream()
++				.filter( name -> {
++					final var type = elementUtil.getTypeElement( name );
++					return type != null && EnumValueIndex.matchesLegacyKey( type, key );
++				} )
++				.collect( toUnmodifiableSet() );
++		return matching.isEmpty() ? null : matching;
++	}
++
++	private @Nullable Set<String> readEnumIndex(StandardLocation location, String packageName, String resourceName) {
++		try (Reader reader = filer.getResource( location, packageName, resourceName ).openReader( true );
++				BufferedReader buffered = new BufferedReader( reader )) {
++			final var line = buffered.readLine();
++			return line == null ? null : Set.of( split( " ", line ) );
+ 		}
+ 		catch (IOException ignore) {
+-		}
+-		try (Reader reader = filer.getResource( StandardLocation.CLASS_PATH, ENTITY_INDEX, '.' + value )
+-				.openReader( true ); BufferedReader buffered = new BufferedReader( reader )) {
+-			return Set.of( split( " ", buffered.readLine() ) );
+-		}
+-		catch (IOException ignore) {
+-		}
+-		return null;
++			return null;
++		}
+ 	}
+ 
+ 	private static Type elementCollectionElementType(TypeElement elementType,
+diff --git a/tooling/metamodel-generator/src/main/java/org/hibernate/processor/util/EnumValueIndex.java b/tooling/metamodel-generator/src/main/java/org/hibernate/processor/util/EnumValueIndex.java
+new file mode 100644
+--- /dev/null
++++ b/tooling/metamodel-generator/src/main/java/org/hibernate/processor/util/EnumValueIndex.java
+@@ -0,0 +1,61 @@
++package org.hibernate.processor.util;
++
++import java.nio.charset.StandardCharsets;
++import java.security.MessageDigest;
++import java.security.NoSuchAlgorithmException;
++import java.util.HexFormat;
++
++import javax.lang.model.element.ElementKind;
++import javax.lang.model.element.TypeElement;
++
++/**
++ * Shared resource and lookup keys for the processor's enum-value index.
++ */
++public final class EnumValueIndex {
++	public static final String RESOURCE_PACKAGE = "entity.enumindex";
++
++	private EnumValueIndex() {
++	}
++
++	public static String resourceName(String key) {
++		// Lower-case hex distinguishes differently cased keys even on a case-insensitive filesystem.
++		// A fixed-size digest also avoids making a qualified lookup key too long for a filename.
++		try {
++			final var digest = MessageDigest.getInstance( "SHA-256" );
++			return HexFormat.of().formatHex( digest.digest( key.getBytes( StandardCharsets.UTF_8 ) ) );
++		}
++		catch (NoSuchAlgorithmException e) {
++			throw new AssertionError( e );
++		}
++	}
++
++	/**
++	 * A legacy resource may have been looked up under the wrong spelling on a case-insensitive filesystem.
++	 */
++	public static boolean matchesLegacyKey(TypeElement enumType, String key) {
++		if ( enumType.getKind() != ElementKind.ENUM ) {
++			return false;
++		}
++		final var constant = key.substring( key.lastIndexOf( '.' ) + 1 );
++		if ( enumType.getEnclosedElements().stream().noneMatch(
++				element -> element.getKind() == ElementKind.ENUM_CONSTANT
++						&& element.getSimpleName().contentEquals( constant )
++		) ) {
++			return false;
++		}
++		if ( constant.equals( key ) ) {
++			return true;
++		}
++		final var qualified = enumType.getQualifiedName().toString();
++		final var simple = enumType.getSimpleName().toString();
++		// Match the exact qualified forms recorded by Context.addEnumValue().
++		final var prefix = key.substring( 0, key.lastIndexOf( '.' ) );
++		if ( prefix.equals( qualified ) || prefix.equals( simple ) ) {
++			return true;
++		}
++		return enumType.getEnclosingElement() instanceof TypeElement outer
++				&& ( prefix.equals( outer.getSimpleName() + "." + simple )
++						|| prefix.equals( outer.getSimpleName() + "$" + simple )
++						|| prefix.equals( outer.getQualifiedName() + "$" + simple ) );
++	}
++}
