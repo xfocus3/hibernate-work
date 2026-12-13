@@ -8,11 +8,19 @@ import org.hibernate.dialect.sql.ast.spi.ReturningRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.StandardDerivedTableRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.StandardPaginationRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.StandardReturningRenderingSupport;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.metamodel.mapping.JdbcMappingContainer;
+import org.hibernate.query.common.FetchClauseType;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.sql.ast.spi.query.expression.SelfRenderingExpression;
+import org.hibernate.sql.ast.spi.query.select.QueryPart;
+import org.hibernate.sql.ast.spi.translation.SqlAstNodeRenderingMode;
+import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.sql.exec.spi.JdbcOperation;
+import org.hibernate.sql.spi.SqlAppender;
 
 import static org.hibernate.dialect.DB2zDialect.DB2_LUW_VERSION;
 
@@ -40,6 +48,43 @@ public class DB2zSqlAstTranslator<T extends JdbcOperation> extends DB2SqlAstTran
 		return request -> !request.queryPart().isRoot() && request.hasOffset()
 				? StandardPaginationRenderingSupport.WINDOW.determinePlan( request )
 				: standard.determinePlan( request );
+	}
+
+	@Override
+	protected void emulateFetchOffsetWithWindowFunctions(
+			QueryPart queryPart,
+			Expression offsetExpression,
+			Expression fetchExpression,
+			FetchClauseType fetchClauseType,
+			boolean emulateFetchClause) {
+		// The row-number upper bound adds offset and fetch. Db2 for z/OS does not
+		// allow both operands of that addition to be untyped parameter markers.
+		final var fetch = !queryPart.isRoot() && emulateFetchClause
+				&& offsetExpression != null && fetchExpression != null
+				? new TypedWindowFetch( fetchExpression )
+				: fetchExpression;
+		super.emulateFetchOffsetWithWindowFunctions(
+				queryPart,
+				offsetExpression,
+				fetch,
+				fetchClauseType,
+				emulateFetchClause
+		);
+	}
+
+	private record TypedWindowFetch(Expression expression) implements SelfRenderingExpression {
+		@Override
+		public JdbcMappingContainer getExpressionType() {
+			return expression.getExpressionType();
+		}
+
+		@Override
+		public void renderToSql(
+				SqlAppender sqlAppender,
+				SqlAstTranslator<?> walker,
+				SessionFactoryImplementor sessionFactory) {
+			walker.render( expression, SqlAstNodeRenderingMode.NO_UNTYPED );
+		}
 	}
 
 	@Override
