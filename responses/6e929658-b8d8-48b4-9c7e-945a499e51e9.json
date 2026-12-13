@@ -1,0 +1,11 @@
+{
+  "id": "6e929658-b8d8-48b4-9c7e-945a499e51e9",
+  "requestHash": "92a098d91236150dfe732ae393b49630e801029fe84221eb66edf3a951b6a37a",
+  "runId": "49088511030",
+  "runAttempt": "1",
+  "head": "f0e2b6115cf0ed7c1cf30dd0e10f82b62d69ee79",
+  "resultHead": "f0e2b6115cf0ed7c1cf30dd0e10f82b62d69ee79",
+  "changedPaths": [],
+  "status": "completed",
+  "stdout": "<output>{\"summary\":\"Reviewed the exact four-file diff at f0e2b61; no change needed. Writer and reader share the digest of the full case-sensitive lookup key, and the entity-name index remains untouched. The reader keeps source before classpath and validates legacy declaration spellings and qualified aliases before accepting a legacy hit. Scoped checks passed on the unchanged head: three enum-index regressions, one neighboring separate-compilation test, and formatting. No native case-insensitive filesystem or full integration-suite run. This change reads legacy indexes; older processors are not guaranteed to read newly generated indexes.\",\"inlineComments\":[],\"replies\":[]}</output>"
+}
