@@ -1,0 +1,11 @@
+{
+  "id": "67f34aa6-d20a-4db4-96df-794ad766b08c",
+  "requestHash": "9e40e4b62316d0d3a88a23d614b1ef906545178b81212550b581e50144d756d5",
+  "runId": "49120557656",
+  "runAttempt": "1",
+  "head": "3dad996631fa9408cc80a80c965cc4968a2fbaae",
+  "resultHead": "3dad996631fa9408cc80a80c965cc4968a2fbaae",
+  "changedPaths": [],
+  "status": "completed",
+  "stdout": "<output>\n{\n  \"issues\": [\n    {\n      \"number\": 83,\n      \"tag\": \"easy-call\",\n      \"duplicate_of\": null,\n      \"comment\": \"**easy-call:** Decode unique UPDATE slots using the concrete single-table subtype that owns the state.\\n\\n**Two-way door:** internal graph-flush metadata only; no mapping API, schema, or default change. No duplicates in this batch.\\n\\n- `UniqueSlotExtractor.buildPersisterMap()` overwrites shared-table entries; both old and new UPDATE paths then decode state using that table-level descriptor. `EntityUpdateBindPlan` already holds the concrete persister. Use that known entity descriptor for both released and occupied slots; retain existing behavior for collection and other mutation paths.\\n- `StandardGraphBuilder` treats a unique UPDATE edge as null-patchable only when its `UniqueConstraint` reports nullable. The `ConstraintModelBuilder` unique-FK path uses physical column nullability, which is not sufficient for a subtype-required association. Do not make a required row temporarily null; treat broader required-swap semantics as separate if the focused regression does not resolve them. Preserve HHH-21336 required insert-cycle handling.\\n- Verification: reproduce the nullable subtype swap on unmodified main using H2 and unique-key graph ordering. Keep the existing root swap control, cover a sibling without the attribute where it exposes the ambiguity, and reload both rows in a fresh session to assert the swapped target IDs. Check affected neighboring tests and formatting. Source inspected at the pinned revision; no test ran during Explore.\"\n    }\n  ],\n  \"patterns\": \"Shared-table names do not identify the concrete entity type whose state is being decoded.\"\n}\n</output>"
+}
