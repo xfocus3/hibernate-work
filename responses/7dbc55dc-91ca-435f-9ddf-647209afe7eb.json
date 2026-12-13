@@ -1,0 +1,11 @@
+{
+  "id": "7dbc55dc-91ca-435f-9ddf-647209afe7eb",
+  "requestHash": "0c7a9fd4fa39255a3997e3b8d3c94127ef3a6f119967dec2f9f9cba0d98adfe0",
+  "runId": "49125455674",
+  "runAttempt": "1",
+  "head": "db2aa8918c0ec5e83cedcd786d0c38219adeddeb",
+  "resultHead": "db2aa8918c0ec5e83cedcd786d0c38219adeddeb",
+  "changedPaths": [],
+  "status": "completed",
+  "stdout": "Reviewed exact PR #84 head. No code change or human thread reply is needed. Both UPDATE state paths use the concrete persister; the table-based fallback and collection paths remain unchanged. The unique-edge guard checks the entity owning the actual patch node against boot-registered discriminator CHECK metadata, independently of physical nullability. It retains existing behavior when no subtype check applies and does not change foreign-key INSERT cycle handling. Required swaps with no legal temporary-null break are correctly rejected by the existing planner; they are not made executable. Scoped #63 checked the exact head without a patch: formatChecks and 41 focused H2 tests passed, including both subtype regressions, neighboring root/required INSERT controls, and planner tests. Tree 8bbf9d14b39679393cc432618a24964ecd46d28d unchanged; no skip, error or failure. Broader dialect matrix not run.\n<promise>COMPLETE</promise>"
+}
