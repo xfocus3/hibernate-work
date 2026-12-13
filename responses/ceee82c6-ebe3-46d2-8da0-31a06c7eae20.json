@@ -1,0 +1,11 @@
+{
+  "id": "ceee82c6-ebe3-46d2-8da0-31a06c7eae20",
+  "requestHash": "4e25efd8ad03d3e6387708a434233235484823bae28e42045835d28f007c0e89",
+  "runId": "49090427470",
+  "runAttempt": "1",
+  "head": "054578a17b5cceaf335d5e7715d5950db775e099",
+  "resultHead": "054578a17b5cceaf335d5e7715d5950db775e099",
+  "changedPaths": [],
+  "status": "completed",
+  "stdout": "<output>{\"summary\":\"Reviewed the exact corrected head; no additional change needed. Only Db2 for z/OS query parts with an effective nested offset select the existing window plan. Offset-only rendering keeps the lower bound without inventing an upper bound; top-level z/OS and Db2 LUW stay on their existing paths. The combined window bound renders the fetch operand with NO_UNTYPED and keeps offset/fetch/offset binding order. Scoped check #61 passed formatting and all 23 focused tests, including the native pagination controls and bound-parameter regression. These checks cover SQL rendering and H2, not execution on a Db2 for z/OS server.\",\"inlineComments\":[],\"replies\":[]}</output>"
+}
