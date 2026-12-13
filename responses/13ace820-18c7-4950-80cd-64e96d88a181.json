@@ -1,0 +1,11 @@
+{
+  "id": "13ace820-18c7-4950-80cd-64e96d88a181",
+  "requestHash": "24121ce601a1ea91908e805cd9f9f6648c0c415ca50a46e3dc771542a5de2ed3",
+  "runId": "49090427470",
+  "runAttempt": "1",
+  "head": "054578a17b5cceaf335d5e7715d5950db775e099",
+  "resultHead": "054578a17b5cceaf335d5e7715d5950db775e099",
+  "changedPaths": [],
+  "status": "completed",
+  "stdout": "Reviewed the exact corrected head; no additional change needed. Only Db2 for z/OS query parts with an effective nested offset select the existing window plan. Offset-only rendering keeps the lower bound without inventing an upper bound; top-level z/OS and Db2 LUW stay on their existing paths. The combined window bound renders the fetch operand with NO_UNTYPED and keeps offset/fetch/offset binding order. Scoped check #61 passed formatting and all 23 focused tests, including the native pagination controls and bound-parameter regression. These checks cover SQL rendering and H2, not execution on a Db2 for z/OS server.\n\n<output>{\"summary\":\"Reviewed the exact corrected head; no additional change needed. Only Db2 for z/OS query parts with an effective nested offset select the existing window plan. Offset-only rendering keeps the lower bound without inventing an upper bound; top-level z/OS and Db2 LUW stay on their existing paths. The combined window bound renders the fetch operand with NO_UNTYPED and keeps offset/fetch/offset binding order. Scoped check #61 passed formatting and all 23 focused tests, including the native pagination controls and bound-parameter regression. These checks cover SQL rendering and H2, not execution on a Db2 for z/OS server.\",\"inlineComments\":[],\"replies\":[]}</output>\n\n<promise>COMPLETE</promise>"
+}
