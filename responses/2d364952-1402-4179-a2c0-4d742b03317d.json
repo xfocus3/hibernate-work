@@ -1,0 +1,16 @@
+{
+  "id": "2d364952-1402-4179-a2c0-4d742b03317d",
+  "requestHash": "36542ecd2ca14c8d94c516d6e34756ccfa572438e4f26f59a79dd406c662e7af",
+  "runId": "49086916442",
+  "runAttempt": "1",
+  "head": "bbf4da2ae24b5da1178ba02e2e581162dacde8e9",
+  "resultHead": "f0e2b6115cf0ed7c1cf30dd0e10f82b62d69ee79",
+  "changedPaths": [
+    "tooling/metamodel-generator/src/main/java/org/hibernate/processor/HibernateProcessor.java",
+    "tooling/metamodel-generator/src/main/java/org/hibernate/processor/util/EnumValueIndex.java",
+    "tooling/metamodel-generator/src/main/java/org/hibernate/processor/validation/ProcessorSessionFactory.java",
+    "tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/enumindex/EnumIndexCaseTest.java"
+  ],
+  "status": "completed",
+  "stdout": "HHH-21380: generate lowercase SHA-256 resource keys for exact enum spellings in an isolated index namespace; read new resources from generated sources and classpath, with exact alias validation for legacy fallback. No ORM runtime or schema change.\n\nRED #208 reproduced the case-folded resource collision on unchanged source; RED #210 reproduced a wrong-case legacy lookup. GREEN #211 ran formatChecks and four focused compiler tests (three enum-index tests and one neighboring separate compilation), zero skipped/failures. The regression emulates case folding; it is not native case-insensitive filesystem testing or a full integration suite.\n\n<promise>COMPLETE</promise>"
+}
