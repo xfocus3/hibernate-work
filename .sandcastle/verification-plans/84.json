@@ -1,0 +1,19 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "formatChecks",
+    ":hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.action.queue.SingleTableUniqueToOneSwapTest",
+    "--tests",
+    "org.hibernate.orm.test.action.queue.UniqueConstraintOrderingTest",
+    "--tests",
+    "org.hibernate.orm.test.action.queue.SingleTableRequiredKey*",
+    "--tests",
+    "org.hibernate.orm.test.action.queue.planner.StandardFlushPlannerTest",
+    "-Pdb=h2"
+  ],
+  "reason": "HHH-21354: verify exact work PR #84 head for nullable and required subtype UPDATEs, unchanged root unique ordering, required single-table INSERT cycles, planner controls and formatting under H2."
+}
