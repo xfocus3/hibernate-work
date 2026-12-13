@@ -1,0 +1,18 @@
+{
+  "id": "71d35a02-e4ff-48d1-af43-e4f51a880cfd",
+  "requestHash": "f7ff31cc5e15c7e66708370a888029f9db3d9f94432f17d50325886148ff2e58",
+  "runId": "49121223122",
+  "runAttempt": "1",
+  "head": "3dad996631fa9408cc80a80c965cc4968a2fbaae",
+  "resultHead": "db2aa8918c0ec5e83cedcd786d0c38219adeddeb",
+  "changedPaths": [
+    "hibernate-core/src/main/java/org/hibernate/action/queue/internal/constraint/ConstraintModelBuilder.java",
+    "hibernate-core/src/main/java/org/hibernate/action/queue/internal/constraint/UniqueConstraint.java",
+    "hibernate-core/src/main/java/org/hibernate/action/queue/internal/constraint/UniqueSlotExtractor.java",
+    "hibernate-core/src/main/java/org/hibernate/action/queue/internal/decompose/entity/EntityUpdateBindPlan.java",
+    "hibernate-core/src/main/java/org/hibernate/action/queue/internal/graph/StandardGraphBuilder.java",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/action/queue/SingleTableUniqueToOneSwapTest.java"
+  ],
+  "status": "completed",
+  "stdout": "HHH-21354: concrete update persister drives both released and occupied unique-slot extraction. The planner uses existing subtype checked-column metadata to avoid temporary null on required rows; a required swap without a safe break is rejected before SQL, not claimed to succeed.\n\nVerification on pinned 3dad996: #215 RED reproduced SQLSTATE 23505 on the nullable file key; #217 showed the narrow correction alone attempted an invalid required-subtype null (SQLSTATE 23513). #218 final GREEN verified tested tree 8bbf9d14b39679393cc432618a24964ecd46d28d and passed formatChecks and 41 focused H2 tests without skips or errors (2 subtype regressions, 14 unique-ordering cases, 6 required INSERT controls, 19 planner controls). Full database matrix not run.\n<promise>COMPLETE</promise>"
+}
