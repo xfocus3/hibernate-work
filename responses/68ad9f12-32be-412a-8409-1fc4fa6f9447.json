@@ -1,0 +1,11 @@
+{
+  "id": "68ad9f12-32be-412a-8409-1fc4fa6f9447",
+  "requestHash": "ce47d34bfd09dfb8675fa54eb62b11b999a626b7b76b9db213999e77bb17eec7",
+  "runId": "49125455674",
+  "runAttempt": "1",
+  "head": "db2aa8918c0ec5e83cedcd786d0c38219adeddeb",
+  "resultHead": "db2aa8918c0ec5e83cedcd786d0c38219adeddeb",
+  "changedPaths": [],
+  "status": "completed",
+  "stdout": "<output>\n{\n  \"summary\": \"Reviewed the exact implementation without changing code. The payload now resolves both released and occupied unique keys from the UPDATE’s concrete persister, so shared-table metadata cannot decode the state of another subtype. The unique-edge classifier uses the boot-time discriminator check metadata on the actual patch row, preventing an illegal temporary NULL without changing the existing required INSERT-cycle path. A required swap with no safe break is still rejected before SQL; the change does not add support for executing required unique cycles.\\n\\nScoped verification on this exact head passed format checks and 41 focused H2 tests without skips or errors. The nullable swap and required rejection both have regressions, with root unique ordering, required INSERT and planner controls. Other databases and the full suite were not run.\",\n  \"inlineComments\": [],\n  \"replies\": []\n}\n</output>"
+}
