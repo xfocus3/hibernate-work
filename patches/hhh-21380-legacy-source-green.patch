@@ -333,3 +333,15 @@ diff --git a/tooling/metamodel-generator/src/test/java/org/hibernate/processor/t
 +		}
 +	}
 +}
+diff --git a/tooling/metamodel-generator/src/main/java/org/hibernate/processor/validation/ProcessorSessionFactory.java b/tooling/metamodel-generator/src/main/java/org/hibernate/processor/validation/ProcessorSessionFactory.java
+--- a/tooling/metamodel-generator/src/main/java/org/hibernate/processor/validation/ProcessorSessionFactory.java
++++ b/tooling/metamodel-generator/src/main/java/org/hibernate/processor/validation/ProcessorSessionFactory.java
+@@ -276,7 +276,7 @@
+ 		if ( source != null ) {
+ 			return source;
+ 		}
+-		final var legacySource = readLegacyEnumIndex( StandardLocation.SOURCE_OUTPUT, value, value );
++		final var legacySource = readLegacyEnumIndex( StandardLocation.SOURCE_OUTPUT, '.' + value, value );
+ 		if ( legacySource != null ) {
+ 			return legacySource;
+ 		}
