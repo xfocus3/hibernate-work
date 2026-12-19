@@ -49,7 +49,26 @@ jobs:
           rendered=$(find documentation/target/asciidoc/migration-guide -name index.html -type f -print -quit)
           test -n "$rendered"
           test -s "$rendered"
-          grep -q 'native-query-entity-type-casts' "$rendered"
+          python3 - "$rendered" <<'PY'
+          import re
+          import sys
+          from html import unescape
+          from pathlib import Path
+
+          source = Path("migration-guide.adoc").read_text(encoding="utf-8")
+          version = re.search(r"^:version:\s+([^\n]+)$", source, re.MULTILINE)
+          title = re.search(r"^= ([^\n]+)$", source, re.MULTILINE)
+          if not version or not title:
+              raise SystemExit("Missing migration guide version or title")
+          expected = title[1].replace("{version}", version[1].strip()).strip()
+          html = Path(sys.argv[1]).read_text(encoding="utf-8")
+          for tag in ("title", "h1"):
+              match = re.search(rf"<{tag}\b[^>]*>\s*([^<]+?)\s*</{tag}>", html)
+              if not match or unescape(match[1]).strip() != expected:
+                  raise SystemExit(f"Rendered migration guide has no matching {tag}: {expected!r}")
+          if not re.search(r"<h2\b[^>]*>.+?</h2>", html, re.DOTALL):
+              raise SystemExit("Rendered migration guide has no sections")
+          PY
           printf 'rendered=%s\n' "$rendered" >> ../verification.txt
       - name: Capture tested source
         if: always()
