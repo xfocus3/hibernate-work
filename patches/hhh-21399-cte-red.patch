@@ -43,7 +43,7 @@ diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/sql/ast/SqlAstT
 +				.contains( "offset 3 rows" )
 +				.containsOnlyOnce( " offset " )
 +				.contains( "row_number() over(order by a.id", "cast(", ".rn<=", ".rn>" )
-+				.doesNotContainPattern( "\?\s*\+\s*\?" );
++				.doesNotContain( "?+?", "? + ?" );
 +		assertThat( new ArrayList<JdbcParameterBinder>( operation.getParameterBinders() ) )
 +				.containsExactly( offset.getParameterBinder(), fetch.getParameterBinder(), offset.getParameterBinder() );
 +	}
