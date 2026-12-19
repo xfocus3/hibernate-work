@@ -1,0 +1,264 @@
+diff --git a/hibernate-core/src/main/java/org/hibernate/action/queue/internal/constraint/UniqueConstraint.java b/hibernate-core/src/main/java/org/hibernate/action/queue/internal/constraint/UniqueConstraint.java
+--- a/hibernate-core/src/main/java/org/hibernate/action/queue/internal/constraint/UniqueConstraint.java
++++ b/hibernate-core/src/main/java/org/hibernate/action/queue/internal/constraint/UniqueConstraint.java
+@@ -27,4 +27,5 @@
+ 		String[] propertyNames,
+-		Set<String> requiredKeyEntityNames,
+-		String normalizedTableName) implements Constraint, Serializable {
++		Set<String> requiredKeyEntityNames,
++		boolean nullsDistinct,
++		String normalizedTableName) implements Constraint, Serializable {
+ 
+@@ -49,4 +50,17 @@
+ 			String[] propertyNames,
+-			Set<String> requiredKeyEntityNames) {
+-		this(
++			Set<String> requiredKeyEntityNames) {
++		this( tableName, constraintName, type, columns, deferrability, nullable, propertyNames, requiredKeyEntityNames, false );
++	}
++
++	public UniqueConstraint(
++			String tableName,
++			String constraintName,
++			ConstraintType type,
++			SelectableMappings columns,
++			Deferrability deferrability,
++			boolean nullable,
++			String[] propertyNames,
++			Set<String> requiredKeyEntityNames,
++			boolean nullsDistinct) {
++		this(
+ 				tableName,
+@@ -58,4 +72,5 @@
+ 				propertyNames,
+-				Set.copyOf( requiredKeyEntityNames ),
+-				ConstraintModel.normalizeTableExpression( tableName )
++				Set.copyOf( requiredKeyEntityNames ),
++				nullsDistinct,
++				ConstraintModel.normalizeTableExpression( tableName )
+ 		);
+diff --git a/hibernate-core/src/main/java/org/hibernate/action/queue/internal/constraint/ConstraintModelBuilder.java b/hibernate-core/src/main/java/org/hibernate/action/queue/internal/constraint/ConstraintModelBuilder.java
+--- a/hibernate-core/src/main/java/org/hibernate/action/queue/internal/constraint/ConstraintModelBuilder.java
++++ b/hibernate-core/src/main/java/org/hibernate/action/queue/internal/constraint/ConstraintModelBuilder.java
+@@ -397,4 +397,7 @@
+ 				runtimeMapping.propertyNames(),
+-				requiredKeyEntityNames( runtimeMapping.columns() )
+-		) );
++				requiredKeyEntityNames( runtimeMapping.columns() ),
++				constraint instanceof UniqueKey uniqueKey
++						&& !uniqueKey.isNullsNotDistinct()
++						&& ( uniqueKey.getOptions() == null || uniqueKey.getOptions().isBlank() )
++		) );
+ 	}
+diff --git a/hibernate-core/src/main/java/org/hibernate/action/queue/internal/graph/StandardGraphBuilder.java b/hibernate-core/src/main/java/org/hibernate/action/queue/internal/graph/StandardGraphBuilder.java
+--- a/hibernate-core/src/main/java/org/hibernate/action/queue/internal/graph/StandardGraphBuilder.java
++++ b/hibernate-core/src/main/java/org/hibernate/action/queue/internal/graph/StandardGraphBuilder.java
+@@ -949,4 +949,9 @@
+ 
+-		for ( UpdateSlotChange change1 : updateSlotChanges ) {
+-			final List<UpdateSlotChange> conflictingChanges = changesByOldSlot.get( change1.newSlot() );
++		for ( UpdateSlotChange change1 : updateSlotChanges ) {
++			final UniqueSlot newSlot = change1.newSlot();
++			if ( newSlot.constraint() != null && newSlot.constraint().nullsDistinct()
++					&& hasNullValue( newSlot.keyValues() ) ) {
++				continue;
++			}
++			final List<UpdateSlotChange> conflictingChanges = changesByOldSlot.get( newSlot );
+ 			if ( conflictingChanges != null ) {
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/action/queue/SingleTableCompositeUniqueNullSwapTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/action/queue/SingleTableCompositeUniqueNullSwapTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/action/queue/SingleTableCompositeUniqueNullSwapTest.java
+@@ -0,0 +1,118 @@
++package org.hibernate.orm.test.action.queue;
++
++import org.hibernate.cfg.FlushSettings;
++import org.hibernate.dialect.H2Dialect;
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.RequiresDialect;
++import org.hibernate.testing.orm.junit.ServiceRegistry;
++import org.hibernate.testing.orm.junit.SessionFactory;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.hibernate.testing.orm.junit.Setting;
++import org.junit.jupiter.api.Test;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.Inheritance;
++import jakarta.persistence.JoinColumn;
++import jakarta.persistence.ManyToOne;
++import jakarta.persistence.Table;
++import jakarta.persistence.UniqueConstraint;
++
++import static jakarta.persistence.InheritanceType.SINGLE_TABLE;
++import static org.assertj.core.api.Assertions.assertThat;
++
++@JiraKey("HHH-21354")
++@RequiresDialect(H2Dialect.class)
++@ServiceRegistry(settings = {
++		@Setting(name = FlushSettings.FLUSH_QUEUE_TYPE, value = "graph"),
++		@Setting(name = FlushSettings.ORDER_BY_UNIQUE_KEY, value = "true")
++})
++@DomainModel(annotatedClasses = {
++		SingleTableCompositeUniqueNullSwapTest.Job.class,
++		SingleTableCompositeUniqueNullSwapTest.ParserJob.class,
++		SingleTableCompositeUniqueNullSwapTest.OtherJob.class,
++		SingleTableCompositeUniqueNullSwapTest.JobFile.class
++})
++@SessionFactory
++class SingleTableCompositeUniqueNullSwapTest {
++	@Test
++	void transfersNonNullCodeBetweenJobsSharingARequiredFile(SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			final JobFile file = new JobFile( 1 );
++			session.persist( file );
++			session.persist( new ParserJob( 1, file, 1 ) );
++			session.persist( new ParserJob( 2, file, null ) );
++		} );
++
++		scope.inTransaction( session -> {
++			final ParserJob first = session.find( ParserJob.class, 1 );
++			final ParserJob second = session.find( ParserJob.class, 2 );
++			first.code = null;
++			second.code = 1;
++			session.flush();
++		} );
++
++		scope.inTransaction( session -> {
++			final ParserJob first = session.find( ParserJob.class, 1 );
++			final ParserJob second = session.find( ParserJob.class, 2 );
++			assertThat( first.code ).isNull();
++			assertThat( second.code ).isEqualTo( 1 );
++			assertThat( first.file.id ).isEqualTo( 1 );
++			assertThat( second.file.id ).isEqualTo( 1 );
++		} );
++	}
++
++	@Entity(name = "CompositeSwapJob")
++	@Table(name = "composite_swap_job", uniqueConstraints = @UniqueConstraint(columnNames = { "file_id", "code" }))
++	@Inheritance(strategy = SINGLE_TABLE)
++	static class Job {
++		@Id
++		Integer id;
++
++		Job() {
++		}
++
++		Job(Integer id) {
++			this.id = id;
++		}
++	}
++
++	@Entity(name = "CompositeSwapParserJob")
++	static class ParserJob extends Job {
++		@ManyToOne(optional = false)
++		@JoinColumn(name = "file_id")
++		JobFile file;
++
++		@Column(name = "code")
++		Integer code;
++
++		ParserJob() {
++		}
++
++		ParserJob(Integer id, JobFile file, Integer code) {
++			super( id );
++			this.file = file;
++			this.code = code;
++		}
++	}
++
++	@Entity(name = "CompositeSwapOtherJob")
++	static class OtherJob extends Job {
++	}
++
++	@Entity(name = "CompositeSwapFile")
++	@Table(name = "composite_swap_file")
++	static class JobFile {
++		@Id
++		Integer id;
++
++		JobFile() {
++		}
++
++		JobFile(Integer id) {
++			this.id = id;
++		}
++	}
++}
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/action/queue/SingleTableCompositeUniqueNullsNotDistinctSwapTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/action/queue/SingleTableCompositeUniqueNullsNotDistinctSwapTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/action/queue/SingleTableCompositeUniqueNullsNotDistinctSwapTest.java
+@@ -0,0 +1,69 @@
++package org.hibernate.orm.test.action.queue;
++
++import org.hibernate.action.queue.internal.plan.UnbreakableUniqueCycleException;
++import org.hibernate.boot.MetadataSources;
++import org.hibernate.boot.registry.StandardServiceRegistry;
++import org.hibernate.boot.spi.MetadataImplementor;
++import org.hibernate.cfg.FlushSettings;
++import org.hibernate.dialect.H2Dialect;
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.DomainModelProducer;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.RequiresDialect;
++import org.hibernate.testing.orm.junit.ServiceRegistry;
++import org.hibernate.testing.orm.junit.SessionFactory;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.hibernate.testing.orm.junit.Setting;
++import org.junit.jupiter.api.Test;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++@JiraKey("HHH-21354")
++@RequiresDialect(H2Dialect.class)
++@ServiceRegistry(settings = {
++		@Setting(name = FlushSettings.FLUSH_QUEUE_TYPE, value = "graph"),
++		@Setting(name = FlushSettings.ORDER_BY_UNIQUE_KEY, value = "true")
++})
++@DomainModel
++@SessionFactory
++class SingleTableCompositeUniqueNullsNotDistinctSwapTest implements DomainModelProducer {
++	@Override
++	public MetadataImplementor produceModel(StandardServiceRegistry serviceRegistry) {
++		final var metadata = (MetadataImplementor) new MetadataSources( serviceRegistry )
++				.addAnnotatedClass( SingleTableCompositeUniqueNullSwapTest.Job.class )
++				.addAnnotatedClass( SingleTableCompositeUniqueNullSwapTest.ParserJob.class )
++				.addAnnotatedClass( SingleTableCompositeUniqueNullSwapTest.OtherJob.class )
++				.addAnnotatedClass( SingleTableCompositeUniqueNullSwapTest.JobFile.class )
++				.buildMetadata();
++		final var keys = metadata.getEntityBinding( SingleTableCompositeUniqueNullSwapTest.Job.class.getName() ).getTable().getUniqueKeys();
++		assertThat( keys ).hasSize( 1 );
++		keys.values().iterator().next().setNullsNotDistinct( true );
++		return metadata;
++	}
++
++	@Test
++	void retainsRealCycleWhenTheCompositeKeyTreatsNullsAsEqual(SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			assertThat( session.createNativeQuery( """
++					select nulls_distinct
++					from information_schema.table_constraints
++					where table_schema = current_schema
++					  and upper(table_name) = 'COMPOSITE_SWAP_JOB'
++					  and constraint_type = 'UNIQUE'
++					""", String.class ).getSingleResult() ).isEqualTo( "NO" );
++			final var file = new SingleTableCompositeUniqueNullSwapTest.JobFile( 1 );
++			session.persist( file );
++			session.persist( new SingleTableCompositeUniqueNullSwapTest.ParserJob( 1, file, 1 ) );
++			session.persist( new SingleTableCompositeUniqueNullSwapTest.ParserJob( 2, file, null ) );
++		} );
++
++		assertThatThrownBy( () -> scope.inTransaction( session -> {
++			final var first = session.find( SingleTableCompositeUniqueNullSwapTest.ParserJob.class, 1 );
++			final var second = session.find( SingleTableCompositeUniqueNullSwapTest.ParserJob.class, 2 );
++			first.code = null;
++			second.code = 1;
++			session.flush();
++		} ) ).isInstanceOf( UnbreakableUniqueCycleException.class );
++	}
++}
