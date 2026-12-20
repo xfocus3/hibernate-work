@@ -1,0 +1,108 @@
+diff --git a/hibernate-core/src/main/java/org/hibernate/query/sql/internal/NativeQueryImpl.java b/hibernate-core/src/main/java/org/hibernate/query/sql/internal/NativeQueryImpl.java
+--- a/hibernate-core/src/main/java/org/hibernate/query/sql/internal/NativeQueryImpl.java
++++ b/hibernate-core/src/main/java/org/hibernate/query/sql/internal/NativeQueryImpl.java
+@@ -144,6 +144,8 @@
+ 	private final boolean resultMappingSuppliedToCtor;
+ 	private final HashMap<String, EntityMappingType> entityMappingTypeByTableAlias = new HashMap<>();
+ 
++	private @Nullable TupleTransformer<?> automaticTupleTransformer;
++
+ 	private Boolean startsWithSelect;
+ 	private Set<String> querySpaces;
+ 	private Callback callback;
+@@ -484,6 +486,7 @@
+ 			NativeQueryImpl<?> original,
+ 			jakarta.persistence.sql.ResultSetMapping<R> resultSetMapping) {
+ 		super( original.session, original.queryOptions );
++		automaticTupleTransformer = original.automaticTupleTransformer;
+ 		final var factory = session.getFactory();
+ 		originalSqlString = original.originalSqlString;
+ 		sqlString = original.sqlString;
+@@ -644,10 +647,11 @@
+ 	public <X> NativeQueryImplementor<X> asSelectionQuery(@Nonnull Class<X> type) {
+ 		errorIfNotSelectForSure();
+ 		final var mapping = resultSetMapping();
+-		// A type cast does not add an entity mapping to implicit JDBC results.
+-		if ( mapping.getNumberOfResultBuilders() == 0
+-				&& getMappingMetamodel().isEntityClass( type )
+-				&& queryOptions.getTupleTransformer() == null
++		final var tupleTransformer = queryOptions.getTupleTransformer();
++		// A type cast does not add an entity mapping to implicit JDBC results.
++		if ( mapping.getNumberOfResultBuilders() == 0
++				&& getMappingMetamodel().isEntityClass( type )
++				&& ( tupleTransformer == null || tupleTransformer == automaticTupleTransformer )
+ 				&& queryOptions.getResultListTransformer() == null ) {
+ 			throw new IllegalArgumentException( "Native query has no result set mapping for entity '"
+ 					+ type.getName() + "'" );
+@@ -1036,6 +1040,7 @@
+ 	public <T> NativeQueryImplementor<T> setTupleTransformer(@Nonnull TupleTransformer<T> transformer) {
+ 		errorIfNotSelectForSure();
+ 		queryOptions.setTupleTransformer( transformer );
++		automaticTupleTransformer = null;
+ 		//noinspection unchecked
+ 		return (NativeQueryImplementor<T>) this;
+ 	}
+@@ -2255,6 +2260,7 @@
+ 		final var tupleTransformer = determineTupleTransformerForResultType( resultClass );
+ 		if ( tupleTransformer != null ) {
+ 			setTupleTransformer( tupleTransformer );
++			automaticTupleTransformer = tupleTransformer;
+ 		}
+ 	}
+ 
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/query/graph/QueryWithGraphTests.java b/hibernate-core/src/test/java/org/hibernate/orm/test/query/graph/QueryWithGraphTests.java
+--- a/hibernate-core/src/test/java/org/hibernate/orm/test/query/graph/QueryWithGraphTests.java
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/query/graph/QueryWithGraphTests.java
+@@ -10,6 +10,7 @@
+ import jakarta.persistence.OneToMany;
+ import jakarta.persistence.SqlResultSetMapping;
+ import jakarta.persistence.Table;
++import jakarta.persistence.Tuple;
+ import org.hibernate.Hibernate;
+ import org.hibernate.annotations.NamedEntityGraph;
+ import org.hibernate.graph.spi.RootGraphImplementor;
+@@ -154,6 +155,25 @@
+ 		} );
+ 	}
+ 
++	@Test
++	void ofTypeRejectsNativeTupleAsEntity(SessionFactoryScope factoryScope) {
++		factoryScope.inTransaction( session -> {
++			final var query = session.createNativeQuery( "select id, name from Publisher", Tuple.class );
++			assertThat( query.getSingleResult() ).isInstanceOf( Tuple.class );
++			assertThatIllegalArgumentException().isThrownBy( () -> query.ofType( Publisher.class ) );
++		} );
++	}
++
++	@Test
++	void ofTypePreservesApplicationTransformerReplacingNativeTuple(SessionFactoryScope factoryScope) {
++		factoryScope.inTransaction( session -> {
++			final var publisher = session.find( Publisher.class, 1 );
++			assertThat( session.createNativeQuery( "select id, name from Publisher", Tuple.class )
++					.setTupleTransformer( (tuple, aliases) -> publisher )
++					.ofType( Publisher.class ).getSingleResult() ).isSameAs( publisher );
++		} );
++	}
++
+ 	@Test
+ 	void ofTypePreservesMappedNativeEntityAndParameters(SessionFactoryScope factoryScope) {
+ 		factoryScope.inTransaction( session -> {
+diff --git a/migration-guide.adoc b/migration-guide.adoc
+--- a/migration-guide.adoc
++++ b/migration-guide.adoc
+@@ -80,10 +80,11 @@
+ [[native-query-entity-type-casts]]
+ === Native query entity type casts
+ 
+-Calling `ofType(Entity.class)` or `asSelectionQuery(Entity.class)` on a native query with implicit JDBC results now throws `IllegalArgumentException` immediately if `Entity` is a mapped entity class and no tuple or result-list transformer is configured.
+-These methods validate a type cast; they do not configure an entity result mapping.
+-Use `createNativeQuery(sql, Entity.class)` or `withResultSetMapping()` to request entity results.
+-Existing explicitly mapped queries, implicit scalar results, and custom result transformers retain their existing processing.
++Calling `ofType(Entity.class)` or `asSelectionQuery(Entity.class)` on a native query with implicit JDBC results now throws `IllegalArgumentException` immediately if `Entity` is mapped and no application-supplied tuple or result-list transformer is configured.
++These methods validate a type cast; they do not configure an entity result mapping.
++Use `createNativeQuery(sql, Entity.class)` or `withResultSetMapping()` to request entity results.
++To produce entities using a custom transformer, install the transformer before calling either cast method.
++A built-in projection such as `Tuple` does not count as a custom transformer.
+ 
+ [[xml-validation]]
+ === XML mapping validation
