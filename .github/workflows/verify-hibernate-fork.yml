@@ -51,6 +51,15 @@ jobs:
       - name: Require focused test report
         working-directory: target
         run: test -n "$(find hibernate-core -name 'TEST-org.hibernate.orm.test.constraint.XmlAssociationOverrideForeignKeyTest.xml' -print -quit)"
+      - name: Render and verify the migration guide
+        working-directory: target
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon documentation:renderMigrationGuide -Pdb=h2
+          rendered=$(find documentation/target/asciidoc/migration-guide -name index.html -type f -print -quit)
+          test -n "$rendered"
+          grep -F 'xml-association-override-foreign-key-default' "$rendered"
+          grep -F 'External schema definitions are unaffected.' "$rendered"
       - name: Capture tested source
         if: always()
         working-directory: target
@@ -76,5 +85,6 @@ jobs:
             verified.patch
             untracked.txt
             target/**/target/test-results/**/TEST-*.xml
+            target/documentation/target/asciidoc/migration-guide/**
           retention-days: 7
           if-no-files-found: error
