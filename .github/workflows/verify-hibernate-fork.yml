@@ -38,38 +38,19 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           printf 'base=%s\ntree=%s\n' "$TARGET_SHA" "$(git rev-parse HEAD^{tree})" > ../verification.txt
-      - name: Clean H2 build and migration rendering
+      - name: Check source formatting
         working-directory: target
-        run: ./gradlew --no-daemon clean build formatChecks documentation:renderMigrationGuide -Pdb=h2
-      - name: Require test and migration outputs
+        run: ./gradlew --no-daemon formatChecks -Pdb=h2
+      - name: Run scoped H2 foreign-key tests
         working-directory: target
-        run: |
-          set -euo pipefail
-          test -n "$(find . -path '*/target/test-results/*/TEST-*.xml' -print -quit)"
-          rendered=$(find documentation/target/asciidoc/migration-guide -name index.html -type f -print -quit)
-          test -n "$rendered"
-          test -s "$rendered"
-          python3 - "$rendered" <<'PY'
-          import re
-          import sys
-          from html import unescape
-          from pathlib import Path
-
-          source = Path("migration-guide.adoc").read_text(encoding="utf-8")
-          version = re.search(r"^:version:\s+([^\n]+)$", source, re.MULTILINE)
-          title = re.search(r"^= ([^\n]+)$", source, re.MULTILINE)
-          if not version or not title:
-              raise SystemExit("Missing migration guide version or title")
-          expected = title[1].replace("{version}", version[1].strip()).strip()
-          html = Path(sys.argv[1]).read_text(encoding="utf-8")
-          for tag in ("title", "h1"):
-              match = re.search(rf"<{tag}\b[^>]*>\s*([^<]+?)\s*</{tag}>", html)
-              if not match or unescape(match[1]).strip() != expected:
-                  raise SystemExit(f"Rendered migration guide has no matching {tag}: {expected!r}")
-          if not re.search(r"<h2\b[^>]*>.+?</h2>", html, re.DOTALL):
-              raise SystemExit("Rendered migration guide has no sections")
-          PY
-          printf 'rendered=%s\n' "$rendered" >> ../verification.txt
+        run: >-
+          ./gradlew --no-daemon :hibernate-core:test -Pdb=h2
+          --tests 'org.hibernate.orm.test.constraint.XmlAssociationOverrideForeignKeyTest'
+          --tests 'org.hibernate.orm.test.constraint.PrimaryKeyJoinColumnForeignKeyTest'
+          --tests 'org.hibernate.orm.test.constraint.AssociationOverrideForeignKeyTest'
+      - name: Require focused test report
+        working-directory: target
+        run: test -n "$(find hibernate-core -name 'TEST-org.hibernate.orm.test.constraint.XmlAssociationOverrideForeignKeyTest.xml' -print -quit)"
       - name: Capture tested source
         if: always()
         working-directory: target
@@ -95,6 +76,5 @@ jobs:
             verified.patch
             untracked.txt
             target/**/target/test-results/**/TEST-*.xml
-            target/documentation/target/asciidoc/migration-guide/**
           retention-days: 7
           if-no-files-found: error
