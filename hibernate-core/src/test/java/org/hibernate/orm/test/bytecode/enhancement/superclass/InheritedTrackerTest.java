@@ -58,7 +58,7 @@ public class InheritedTrackerTest {
 		assertThat( new ExcludedParent() ).isNotInstanceOf( SelfDirtinessTracker.class );
 		final IncludedChild child = new IncludedChild();
 		child.setLabel( "included" );
-		assertThat( ( (SelfDirtinessTracker) child ).$_hibernate_getDirtyAttributes() ).containsExactly( "label" );
+		assertThat( ( (SelfDirtinessTracker) child ).$$_hibernate_getDirtyAttributes() ).containsExactly( "label" );
 	}
 
 	@Test
