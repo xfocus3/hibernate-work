@@ -37,6 +37,21 @@ class MissingNestedSetterTest {
 		}
 	}
 
+	@Test
+	void acceptsValidNestedProperty() {
+		try ( var registry = new StandardServiceRegistryBuilder().build();
+				var factory = new MetadataSources( registry ).addAnnotatedClass( ValidOwner.class )
+						.buildMetadata().buildSessionFactory() ) {
+			assertTrue( factory.isOpen() );
+		}
+	}
+
+	static class SixthPropertyLookup extends AssertionError {
+		SixthPropertyLookup(String property) {
+			super( "Repeated property lookup: " + property );
+		}
+	}
+
 	public static class BoundedAccess extends PropertyAccessStrategyBasicImpl {
 		static int attempts;
 
@@ -45,7 +60,7 @@ class MissingNestedSetterTest {
 				PropertyAccessorService service, Class<?> type, String property, boolean setterRequired) {
 			// Bound the reproducer even when each retry registers a successful to-one callback.
 			if ( ++attempts > 5 ) {
-				throw new AssertionError( "Repeated property lookup: " + property );
+				throw new SixthPropertyLookup( property );
 			}
 			return super.buildPropertyAccess( service, type, property, setterRequired );
 		}
@@ -77,5 +92,33 @@ class MissingNestedSetterTest {
 	public static class Nested {
 		@AttributeAccessor(strategy = BoundedAccess.class)
 		public boolean isNullx() { return false; }
+	}
+
+	@Entity(name = "ValidSetterOwner")
+	public static class ValidOwner {
+		@Id
+		public Integer getId() { return null; }
+		public void setId(Integer id) {}
+
+		@Embedded
+		public ValidComponent getComponent() { return null; }
+		public void setComponent(ValidComponent component) {}
+	}
+
+	@Embeddable
+	public static class ValidComponent {
+		@ManyToOne
+		public ValidOwner getAssociation() { return null; }
+		public void setAssociation(ValidOwner owner) {}
+
+		@Embedded
+		public ValidNested getNested() { return null; }
+		public void setNested(ValidNested nested) {}
+	}
+
+	@Embeddable
+	public static class ValidNested {
+		public boolean isNullx() { return false; }
+		public void setNullx(boolean value) {}
 	}
 }
