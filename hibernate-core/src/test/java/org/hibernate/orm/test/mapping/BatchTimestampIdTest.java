@@ -36,6 +36,18 @@ class BatchTimestampIdTest {
 	}
 
 	@Test
+	void exactWithoutQueuedReference(SessionFactoryScope scope) {
+		find( scope, 1L, EXACT, false );
+	}
+
+	@Test
+	void queryWithExactDigits(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertEquals( 1, session.createQuery(
+				"from Booking b where b.number = :n and b.booked = :t", Booking.class )
+				.setParameter( "n", 1L ).setParameter( "t", EXACT ).getResultList().size() ) );
+	}
+
+	@Test
 	void exactWithQueuedReference(SessionFactoryScope scope) {
 		find( scope, 1L, EXACT, true );
 	}
@@ -77,7 +89,27 @@ class BatchTimestampIdTest {
 		} );
 	}
 
-	public record Key(Long number, OffsetDateTime booked) {}
+	public static class Key implements java.io.Serializable {
+		public OffsetDateTime booked;
+		public Long number;
+
+		public Key() {}
+
+		Key(Long number, OffsetDateTime booked) {
+			this.number = number;
+			this.booked = booked;
+		}
+
+		@Override
+		public boolean equals(Object other) {
+			return other instanceof Key key && number.equals( key.number ) && booked.equals( key.booked );
+		}
+
+		@Override
+		public int hashCode() {
+			return java.util.Objects.hash( number, booked );
+		}
+	}
 
 	@Entity(name = "Booking")
 	@IdClass(Key.class)
