@@ -1,0 +1,605 @@
+diff --git a/hibernate-envers/src/test/java/org/hibernate/orm/test/envers/integration/MultipleInverseCollectionModifiedFlagsTest.java b/hibernate-envers/src/test/java/org/hibernate/orm/test/envers/integration/MultipleInverseCollectionModifiedFlagsTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-envers/src/test/java/org/hibernate/orm/test/envers/integration/MultipleInverseCollectionModifiedFlagsTest.java
+@@ -0,0 +1,143 @@
++package org.hibernate.orm.test.envers.integration;
++
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.ManyToOne;
++import jakarta.persistence.OneToMany;
++
++import org.hibernate.envers.AuditReader;
++import org.hibernate.envers.AuditReaderFactory;
++import org.hibernate.envers.Audited;
++import org.hibernate.envers.query.AuditEntity;
++
++import org.hibernate.testing.envers.junit.EnversTest;
++import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
++import org.hibernate.testing.orm.junit.Jira;
++import org.hibernate.testing.orm.junit.Jpa;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++@EnversTest
++@Jpa(annotatedClasses = {
++		MultipleInverseCollectionModifiedFlagsTest.Parent.class,
++		MultipleInverseCollectionModifiedFlagsTest.FirstChild.class,
++		MultipleInverseCollectionModifiedFlagsTest.SecondChild.class
++})
++class MultipleInverseCollectionModifiedFlagsTest {
++	@Test
++	@Jira("https://hibernate.atlassian.net/browse/HHH-16251")
++	void modifiedFlagsForBothCollectionsAndScalar(EntityManagerFactoryScope scope) {
++		scope.inTransaction( em -> em.persist( new Parent( 1L, "initial" ) ) );
++		scope.inTransaction( em -> {
++			final Parent parent = em.find( Parent.class, 1L );
++			parent.label = "first change";
++			final FirstChild first = new FirstChild( 1L, parent );
++			parent.firstChildren.add( first );
++			em.persist( first );
++			final SecondChild second = new SecondChild( 1L, parent );
++			parent.secondChildren.add( second );
++			em.persist( second );
++		} );
++		scope.inTransaction( em -> {
++			final Parent parent = em.find( Parent.class, 1L );
++			parent.label = "reverse change";
++			final SecondChild second = new SecondChild( 2L, parent );
++			parent.secondChildren.add( second );
++			em.persist( second );
++			final FirstChild first = new FirstChild( 2L, parent );
++			parent.firstChildren.add( first );
++			em.persist( first );
++		} );
++		scope.inTransaction( em -> {
++			final Parent parent = em.find( Parent.class, 1L );
++			final FirstChild first = new FirstChild( 3L, parent );
++			parent.firstChildren.add( first );
++			em.persist( first );
++			final SecondChild second = new SecondChild( 3L, parent );
++			parent.secondChildren.add( second );
++			em.persist( second );
++		} );
++		scope.inTransaction( em -> {
++			final AuditReader reader = AuditReaderFactory.get( em );
++			final List<Number> revisions = reader.getRevisions( Parent.class, 1L );
++			assertEquals( 4, revisions.size() );
++			assertEquals( revisions.subList( 1, 4 ), changedRevisions( reader, "firstChildren", revisions.get( 0 ) ) );
++			assertEquals( revisions.subList( 1, 4 ), changedRevisions( reader, "secondChildren", revisions.get( 0 ) ) );
++			assertEquals( revisions.subList( 1, 3 ), changedRevisions( reader, "label", revisions.get( 0 ) ) );
++			for ( int i = 1; i < revisions.size(); i++ ) {
++				final Parent snapshot = reader.find( Parent.class, 1L, revisions.get( i ) );
++				assertEquals( i, snapshot.firstChildren.size() );
++				assertEquals( i, snapshot.secondChildren.size() );
++			}
++		} );
++	}
++
++	private List<?> changedRevisions(AuditReader reader, String property, Number initialRevision) {
++		return reader.createQuery().forRevisionsOfEntity( Parent.class, false, true )
++				.addProjection( AuditEntity.revisionNumber() )
++				.add( AuditEntity.id().eq( 1L ) )
++				.add( AuditEntity.revisionNumber().gt( initialRevision ) )
++				.add( AuditEntity.property( property ).hasChanged() )
++				.addOrder( AuditEntity.revisionNumber().asc() )
++				.getResultList();
++	}
++
++	@Entity(name = "ModifiedFlagsParent")
++	@Audited(withModifiedFlag = true)
++	public static class Parent {
++		@Id
++		Long id;
++		String label;
++		@OneToMany(mappedBy = "parent")
++		Set<FirstChild> firstChildren = new HashSet<>();
++		@OneToMany(mappedBy = "parent")
++		Set<SecondChild> secondChildren = new HashSet<>();
++
++		protected Parent() {
++		}
++
++		Parent(Long id, String label) {
++			this.id = id;
++			this.label = label;
++		}
++	}
++
++	@Entity(name = "ModifiedFlagsFirstChild")
++	@Audited
++	public static class FirstChild {
++		@Id
++		Long id;
++		@ManyToOne
++		Parent parent;
++
++		protected FirstChild() {
++		}
++
++		FirstChild(Long id, Parent parent) {
++			this.id = id;
++			this.parent = parent;
++		}
++	}
++
++	@Entity(name = "ModifiedFlagsSecondChild")
++	@Audited
++	public static class SecondChild {
++		@Id
++		Long id;
++		@ManyToOne
++		Parent parent;
++
++		protected SecondChild() {
++		}
++
++		SecondChild(Long id, Parent parent) {
++			this.id = id;
++			this.parent = parent;
++		}
++	}
++}
+diff --git a/hibernate-envers/src/main/java/org/hibernate/envers/internal/synchronization/work/CollectionChangeWorkUnit.java b/hibernate-envers/src/main/java/org/hibernate/envers/internal/synchronization/work/CollectionChangeWorkUnit.java
+--- a/hibernate-envers/src/main/java/org/hibernate/envers/internal/synchronization/work/CollectionChangeWorkUnit.java
++++ b/hibernate-envers/src/main/java/org/hibernate/envers/internal/synchronization/work/CollectionChangeWorkUnit.java
+@@ -1,93 +1,111 @@
+ package org.hibernate.envers.internal.synchronization.work;
+ 
+ import org.hibernate.engine.spi.SharedSessionContractImplementor;
+ import org.hibernate.envers.RevisionType;
+ import org.hibernate.envers.boot.internal.EnversService;
+ import org.hibernate.envers.internal.entities.EntityConfiguration;
+ import org.hibernate.envers.internal.entities.mapper.PropertyMapper;
+ 
+ import java.util.HashMap;
+ import java.util.Map;
+ 
+ /**
+  * @author Adam Warski (adam at warski dot org)
+  * @author Michal Skowronek (mskowr at o2 dot pl)
+  */
+ public class CollectionChangeWorkUnit extends AbstractAuditWorkUnit implements AuditWorkUnit {
+ 	private Object entity;
+ 	private final String collectionPropertyName;
+ 	private final Map<String, Object> data = new HashMap<>();
++	// Keep accumulated collection flags separate from the generated entity data.
++	private Map<String, Object> mergedCollectionModifiedFlags;
+ 
+ 	public CollectionChangeWorkUnit(
+ 			SharedSessionContractImplementor session,
+ 			String entityName,
+ 			String collectionPropertyName,
+ 			EnversService enversService,
+ 			Object id,
+ 			Object entity) {
+ 		super( session, entityName, enversService, id, RevisionType.MOD );
+ 
+ 		this.entity = entity;
+ 		this.collectionPropertyName = collectionPropertyName;
+ 	}
+ 
+ 	@Override
+ 	public boolean containsWork() {
+ 		return true;
+ 	}
+ 
+ 	@Override
+ 	public Map<String, Object> generateData(Object revisionData) {
+ 		fillDataWithId( data, revisionData );
+ 		final Map<String, Object> preGenerateData = new HashMap<>( data );
+ 
+ 		final EntityConfiguration entityConfig = enversService.getEntitiesConfigurations().get( getEntityName() );
+ 		final PropertyMapper propertyMapper = entityConfig.getPropertyMapper();
+ 		// HHH-7681 - Use entity as 'oldObj' so fake bidirectional non-insertable fields are tracked properly.
+ 		propertyMapper.mapToMapFromEntity( sessionImplementor, data, entity, entity );
+ 		propertyMapper.mapModifiedFlagsToMapFromEntity( sessionImplementor, data, entity, entity );
+-		propertyMapper.mapModifiedFlagsToMapForCollectionChange( collectionPropertyName, data );
++		mergeCollectionModifiedData( data );
+ 
+ 		data.putAll( preGenerateData );
+ 		return data;
+ 	}
+ 
+ 	public void mergeCollectionModifiedData(Map<String, Object> data) {
++		final Map<String, Object> flags = new HashMap<>();
+ 		enversService.getEntitiesConfigurations().get( getEntityName() ).getPropertyMapper().mapModifiedFlagsToMapForCollectionChange(
+ 				collectionPropertyName,
+-				data
++				flags
+ 		);
++		if ( mergedCollectionModifiedFlags != null ) {
++			mergedCollectionModifiedFlags.forEach( (name, value) -> mergeModifiedFlag( flags, name, value ) );
++		}
++		flags.forEach( (name, value) -> mergeModifiedFlag( data, name, value ) );
+ 	}
+ 
++	private static void mergeModifiedFlag(Map<String, Object> flags, String name, Object value) {
++		if ( Boolean.TRUE.equals( value ) ) {
++			flags.put( name, true );
++		}
++		else {
++			flags.putIfAbsent( name, value );
++		}
++	}
++
+ 	@Override
+ 	public AuditWorkUnit merge(AddWorkUnit second) {
+ 		return second;
+ 	}
+ 
+ 	@Override
+ 	public AuditWorkUnit merge(ModWorkUnit second) {
+-		mergeCollectionModifiedData( second.getData() );
+-		return second;
++		return second.merge( this );
+ 	}
+ 
+ 	@Override
+ 	public AuditWorkUnit merge(DelWorkUnit second) {
+ 		return second;
+ 	}
+ 
+ 	@Override
+ 	public AuditWorkUnit merge(CollectionChangeWorkUnit second) {
+-		second.mergeCollectionModifiedData( data );
++		if ( mergedCollectionModifiedFlags == null ) {
++			mergedCollectionModifiedFlags = new HashMap<>();
++		}
++		second.mergeCollectionModifiedData( mergedCollectionModifiedFlags );
+ 		return this;
+ 	}
+ 
+ 	@Override
+ 	public AuditWorkUnit merge(FakeBidirectionalRelationWorkUnit second) {
+ 		return second;
+ 	}
+ 
+ 	@Override
+ 	public AuditWorkUnit dispatch(WorkUnitMergeVisitor first) {
+ 		return first.merge( this );
+ 	}
+ }
+diff --git a/hibernate-envers/src/main/java/org/hibernate/envers/internal/synchronization/work/ModWorkUnit.java b/hibernate-envers/src/main/java/org/hibernate/envers/internal/synchronization/work/ModWorkUnit.java
+--- a/hibernate-envers/src/main/java/org/hibernate/envers/internal/synchronization/work/ModWorkUnit.java
++++ b/hibernate-envers/src/main/java/org/hibernate/envers/internal/synchronization/work/ModWorkUnit.java
+@@ -1,101 +1,122 @@
+ package org.hibernate.envers.internal.synchronization.work;
+ 
+ import org.hibernate.engine.spi.SharedSessionContractImplementor;
+ import org.hibernate.envers.RevisionType;
+ import org.hibernate.envers.boot.internal.EnversService;
+ import org.hibernate.persister.entity.EntityPersister;
+ 
+ import java.util.HashMap;
+ import java.util.Map;
+ 
+ /**
+  * @author Adam Warski (adam at warski dot org)
+  */
+ public class ModWorkUnit extends AbstractAuditWorkUnit implements AuditWorkUnit {
+ 	private final Map<String, Object> data;
+ 	private final boolean changes;
++	private Map<String, Object> collectionModifiedFlags;
+ 
+ 	private final EntityPersister entityPersister;
+ 	private final Object[] oldState;
+ 	private final Object[] newState;
+ 
+ 	public ModWorkUnit(
+ 			SharedSessionContractImplementor sessionImplementor,
+ 			String entityName,
+ 			EnversService enversService,
+ 			Object id,
+ 			EntityPersister entityPersister,
+ 			Object[] newState,
+ 			Object[] oldState) {
+ 		super( sessionImplementor, entityName, enversService, id, RevisionType.MOD );
+ 
+ 		this.entityPersister = entityPersister;
+ 		this.oldState = oldState;
+ 		this.newState = newState;
+ 		this.data = new HashMap<>();
+ 		this.changes = enversService.getEntitiesConfigurations().get( getEntityName() ).getPropertyMapper().map(
+ 				sessionImplementor,
+ 				data,
+ 				entityPersister.getPropertyNames(),
+ 				newState,
+ 				oldState
+ 		);
+ 	}
+ 
+ 	public Map<String, Object> getData() {
+ 		return data;
+ 	}
+ 
+ 	@Override
+ 	public boolean containsWork() {
+ 		return changes;
+ 	}
+ 
+ 	@Override
+ 	public Map<String, Object> generateData(Object revisionData) {
+ 		fillDataWithId( data, revisionData );
+ 
+ 		return data;
+ 	}
+ 
+ 	@Override
+ 	public AuditWorkUnit merge(AddWorkUnit second) {
+ 		return this;
+ 	}
+ 
+ 	@Override
+ 	public AuditWorkUnit merge(ModWorkUnit second) {
+ 		// In case of multiple subsequent flushes within single transaction, modification flags need to be
+ 		// recalculated against initial and final state of the given entity.
+-		return new ModWorkUnit(
++		final ModWorkUnit result = new ModWorkUnit(
+ 				second.sessionImplementor,
+ 				second.getEntityName(),
+ 				second.enversService,
+ 				second.id,
+ 				second.entityPersister,
+ 				second.newState,
+ 				this.oldState
+ 		);
++		// Collection change events are not necessarily reflected in the entity state arrays.
++		result.mergeCollectionModifiedFlags( collectionModifiedFlags );
++		result.mergeCollectionModifiedFlags( second.collectionModifiedFlags );
++		return result;
+ 	}
+ 
+ 	@Override
+ 	public AuditWorkUnit merge(DelWorkUnit second) {
+ 		return second;
+ 	}
+ 
+ 	@Override
+ 	public AuditWorkUnit merge(CollectionChangeWorkUnit second) {
+-		second.mergeCollectionModifiedData( data );
++		final Map<String, Object> flags = new HashMap<>();
++		second.mergeCollectionModifiedData( flags );
++		mergeCollectionModifiedFlags( flags );
+ 		return this;
+ 	}
+ 
++	private void mergeCollectionModifiedFlags(Map<String, Object> flags) {
++		if ( flags != null ) {
++			for ( var entry : flags.entrySet() ) {
++				if ( Boolean.TRUE.equals( entry.getValue() ) ) {
++					if ( collectionModifiedFlags == null ) {
++						collectionModifiedFlags = new HashMap<>();
++					}
++					collectionModifiedFlags.put( entry.getKey(), true );
++					data.put( entry.getKey(), true );
++				}
++			}
++		}
++	}
++
+ 	@Override
+ 	public AuditWorkUnit merge(FakeBidirectionalRelationWorkUnit second) {
+ 		return FakeBidirectionalRelationWorkUnit.merge( second, this, second.getNestedWorkUnit() );
+ 	}
+ 
+ 	@Override
+ 	public AuditWorkUnit dispatch(WorkUnitMergeVisitor first) {
+ 		return first.merge( this );
+ 	}
+ }
+diff --git a/hibernate-envers/src/test/java/org/hibernate/orm/test/envers/integration/modifiedflags/HasChangedMultipleCollectionsManualFlush.java b/hibernate-envers/src/test/java/org/hibernate/orm/test/envers/integration/modifiedflags/HasChangedMultipleCollectionsManualFlush.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-envers/src/test/java/org/hibernate/orm/test/envers/integration/modifiedflags/HasChangedMultipleCollectionsManualFlush.java
+@@ -0,0 +1,127 @@
++package org.hibernate.orm.test.envers.integration.modifiedflags;
++
++import java.util.HashSet;
++import java.util.Set;
++
++import jakarta.persistence.Entity;
++import jakarta.persistence.EntityManager;
++import jakarta.persistence.Id;
++import jakarta.persistence.JoinColumn;
++import jakarta.persistence.ManyToOne;
++import jakarta.persistence.OneToMany;
++
++import org.hibernate.envers.AuditReaderFactory;
++import org.hibernate.envers.Audited;
++import org.hibernate.envers.configuration.EnversSettings;
++import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.Jpa;
++import org.hibernate.testing.orm.junit.Setting;
++import org.junit.jupiter.api.Test;
++
++import static org.hibernate.orm.test.envers.tools.TestTools.extractRevisionNumbers;
++import static org.hibernate.orm.test.envers.tools.TestTools.makeList;
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++@JiraKey( "HHH-15480" )
++@Jpa(
++		integrationSettings = @Setting(name = EnversSettings.GLOBAL_WITH_MODIFIED_FLAG, value = "true"),
++		annotatedClasses = {
++				HasChangedMultipleCollectionsManualFlush.Owner.class,
++				HasChangedMultipleCollectionsManualFlush.Child.class
++		}
++)
++public class HasChangedMultipleCollectionsManualFlush extends AbstractModifiedFlagsEntityTest {
++	@Test
++	void testMultipleCollectionFlags(EntityManagerFactoryScope scope) {
++		scope.inEntityManager( em -> {
++			em.getTransaction().begin();
++			final var owner = new Owner();
++			owner.id = 1;
++			owner.data = "initial";
++			em.persist( owner );
++			em.getTransaction().commit();
++
++			em.getTransaction().begin();
++			addFirst( em, owner, 1 );
++			addSecond( em, owner, 2 );
++			em.flush();
++			owner.data = "intermediate";
++			em.flush();
++			owner.data = "final";
++			em.getTransaction().commit();
++
++			em.getTransaction().begin();
++			owner.data = "scalar";
++			em.getTransaction().commit();
++
++			em.getTransaction().begin();
++			addFirst( em, owner, 3 );
++			addSecond( em, owner, 4 );
++			em.getTransaction().commit();
++
++			em.getTransaction().begin();
++			addFirst( em, owner, 5 );
++			em.flush();
++			owner.data = "temporary";
++			em.flush();
++			owner.data = "scalar";
++			em.getTransaction().commit();
++		} );
++
++		scope.inEntityManager( em -> {
++			final var auditReader = AuditReaderFactory.get( em );
++			assertEquals( makeList( 1, 2, 3 ), extractRevisionNumbers(
++					queryForPropertyHasChanged( auditReader, Owner.class, 1, "data" ) ) );
++			assertEquals( makeList( 1, 2, 4, 5 ), extractRevisionNumbers(
++					queryForPropertyHasChanged( auditReader, Owner.class, 1, "firstChildren" ) ) );
++			assertEquals( makeList( 1, 2, 4 ), extractRevisionNumbers(
++					queryForPropertyHasChanged( auditReader, Owner.class, 1, "secondChildren" ) ) );
++		} );
++	}
++
++	private static void addFirst(EntityManager em, Owner owner, int id) {
++		final var child = new Child();
++		child.id = id;
++		child.firstOwner = owner;
++		owner.firstChildren.add( child );
++		em.persist( child );
++	}
++
++	private static void addSecond(EntityManager em, Owner owner, int id) {
++		final var child = new Child();
++		child.id = id;
++		child.secondOwner = owner;
++		owner.secondChildren.add( child );
++		em.persist( child );
++	}
++
++	@Entity(name = "DualCollectionOwner")
++	@Audited
++	public static class Owner {
++		@Id
++		private Integer id;
++		private String data;
++
++		@OneToMany(mappedBy = "firstOwner")
++		private Set<Child> firstChildren = new HashSet<>();
++
++		@OneToMany(mappedBy = "secondOwner")
++		private Set<Child> secondChildren = new HashSet<>();
++	}
++
++	@Entity(name = "DualCollectionChild")
++	@Audited
++	public static class Child {
++		@Id
++		private Integer id;
++
++		@ManyToOne
++		@JoinColumn(name = "first_owner_id")
++		private Owner firstOwner;
++
++		@ManyToOne
++		@JoinColumn(name = "second_owner_id")
++		private Owner secondOwner;
++	}
++}
+diff --git a/hibernate-envers/src/test/java/org/hibernate/orm/test/envers/integration/modifiedflags/HasChangedOneToManyManualFlush.java b/hibernate-envers/src/test/java/org/hibernate/orm/test/envers/integration/modifiedflags/HasChangedOneToManyManualFlush.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-envers/src/test/java/org/hibernate/orm/test/envers/integration/modifiedflags/HasChangedOneToManyManualFlush.java
+@@ -0,0 +1,72 @@
++package org.hibernate.orm.test.envers.integration.modifiedflags;
++
++import java.util.HashSet;
++
++import org.hibernate.envers.AuditReaderFactory;
++import org.hibernate.envers.configuration.EnversSettings;
++import org.hibernate.orm.test.envers.entities.onetomany.SetRefEdEntity;
++import org.hibernate.orm.test.envers.entities.onetomany.SetRefIngEntity;
++import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.Jpa;
++import org.hibernate.testing.orm.junit.Setting;
++import org.junit.jupiter.api.Test;
++
++import static org.hibernate.orm.test.envers.tools.TestTools.extractRevisionNumbers;
++import static org.hibernate.orm.test.envers.tools.TestTools.makeList;
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++/**
++ * Based on the test case contributed by Artёm Basov in PR #5253.
++ */
++@JiraKey( "HHH-15480" )
++@Jpa(
++		integrationSettings = @Setting(name = EnversSettings.GLOBAL_WITH_MODIFIED_FLAG, value = "true"),
++		annotatedClasses = { SetRefEdEntity.class, SetRefIngEntity.class }
++)
++public class HasChangedOneToManyManualFlush extends AbstractModifiedFlagsEntityTest {
++	@Test
++	void testNonOwningSideHasChanged(EntityManagerFactoryScope scope) {
++		scope.inEntityManager( em -> {
++			em.getTransaction().begin();
++			final var entity = new SetRefEdEntity( 1, "Revision 1" );
++			entity.setReffering( new HashSet<>() );
++			em.persist( entity );
++			em.getTransaction().commit();
++
++			em.getTransaction().begin();
++			final var referenced = em.find( SetRefEdEntity.class, 1 );
++			referenced.setData( "Revision 2" );
++			final var referring = new SetRefIngEntity( 1, "Revision 2", referenced );
++			em.persist( referring );
++			referenced.getReffering().add( referring );
++			em.flush();
++			referenced.setData( "Revision 2.1" );
++			em.getTransaction().commit();
++
++			// A subsequent scalar-only revision must not inherit the collection flag.
++			em.getTransaction().begin();
++			referenced.setData( "Revision 3" );
++			em.getTransaction().commit();
++
++			// Also exercise a collection change before the first scalar modification.
++			em.getTransaction().begin();
++			final var another = new SetRefIngEntity( 2, "Revision 4", referenced );
++			em.persist( another );
++			referenced.getReffering().add( another );
++			em.flush();
++			referenced.setData( "Revision 4" );
++			em.flush();
++			referenced.setData( "Revision 4.1" );
++			em.getTransaction().commit();
++		} );
++
++		scope.inEntityManager( em -> {
++			final var auditReader = AuditReaderFactory.get( em );
++			assertEquals( makeList( 1, 2, 3, 4 ), extractRevisionNumbers(
++					queryForPropertyHasChanged( auditReader, SetRefEdEntity.class, 1, "data" ) ) );
++			assertEquals( makeList( 1, 2, 4 ), extractRevisionNumbers(
++					queryForPropertyHasChanged( auditReader, SetRefEdEntity.class, 1, "reffering" ) ) );
++		} );
++	}
++}
