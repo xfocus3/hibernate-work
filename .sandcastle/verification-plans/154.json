@@ -1,0 +1,13 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    ":hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.mapping.onetoone.*",
+    "formatChecks",
+    "-Pdb=h2"
+  ],
+  "reason": "Exercise HHH-21533 inverse and owning join roles, the 20-person leaf query budget, collection-element resolution, native rows, unlinking and reassignment with neighboring one-to-one mappings."
+}
