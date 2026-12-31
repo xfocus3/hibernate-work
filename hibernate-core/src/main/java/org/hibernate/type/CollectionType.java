@@ -525,6 +525,17 @@ public abstract class CollectionType extends AbstractType implements Association
 			SharedSessionContractImplementor session) {
 		final var collectionEntry = session.getPersistenceContextInternal().getCollectionEntry( result );
 		if ( collectionEntry != null ) {
+			final var persister = collectionEntry.getLoadedPersister();
+			// An inverse set does not own the foreign key. Unless orphan removal needs
+			// the old members, keep the managed snapshot instead of loading deleted rows.
+			if ( original instanceof Set<?> && original.isDirty()
+					&& persister != null && persister.isOneToMany()
+					&& persister.isInverse() && !persister.hasOrphanDelete() ) {
+				if ( result.getStoredSnapshot() != null ) {
+					collectionEntry.resetStoredSnapshot( result, result.getStoredSnapshot() );
+				}
+				return;
+			}
 			collectionEntry.resetStoredSnapshot( result,
 					createSnapshot( original, result, elemType, owner, copyCache, session ) );
 		}
