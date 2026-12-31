@@ -7,7 +7,7 @@ import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import jakarta.persistence.Column;
@@ -26,9 +26,10 @@ class BatchTimestampIdTest {
 	private static final OffsetDateTime EXACT = OffsetDateTime.parse( "2024-01-01T10:00:00.123456Z" );
 	private static final OffsetDateTime EXTRA = EXACT.plusNanos( 123 );
 
-	@BeforeAll
+	@BeforeEach
 	void prepare(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
+			session.createMutationQuery( "delete from Booking" ).executeUpdate();
 			session.persist( new Booking( 1L, EXACT ) );
 			session.persist( new Booking( 2L, EXTRA ) );
 			session.persist( new Booking( 3L, EXACT ) );
@@ -82,6 +83,7 @@ class BatchTimestampIdTest {
 
 	private void find(SessionFactoryScope scope, Long number, OffsetDateTime booked, boolean enqueue) {
 		scope.inTransaction( session -> {
+			assertEquals( 3L, session.createQuery( "select count(*) from Booking", Long.class ).getSingleResult() );
 			if ( enqueue ) {
 				session.getReference( Booking.class, new Key( 3L, EXACT ) );
 			}
