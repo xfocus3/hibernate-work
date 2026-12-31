@@ -1,0 +1,13 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    ":hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.merge.*",
+    "formatChecks",
+    "-Pdb=h2"
+  ],
+  "reason": "Check HHH-19994 after managed and bulk deletion, rejection of a still-referenced missing child, and neighboring merge, orphan removal and dirty tracking cases."
+}
