@@ -1,0 +1,15 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    ":hibernate-envers:test",
+    "--tests",
+    "org.hibernate.orm.test.envers.integration.MultipleInverseCollectionModifiedFlagsTest",
+    "--tests",
+    "org.hibernate.orm.test.envers.integration.modifiedflags.*",
+    "formatChecks",
+    "-Pdb=h2"
+  ],
+  "reason": "Exercise both Envers audit strategies without manual flush for HHH-16251 and across manual flushes for HHH-15480, including reversed order, scalar-only, reverted scalar and collection-only controls."
+}
