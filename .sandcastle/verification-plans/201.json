@@ -1,0 +1,19 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.query.hql.*",
+    "--tests",
+    "org.hibernate.orm.test.query.graph.*",
+    "--tests",
+    "org.hibernate.orm.test.entitygraph.*",
+    "--tests",
+    "org.hibernate.orm.test.graph.*",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "Check HHH-11208 plan reuse, FETCH and LOAD separation, mutable copies, nested nodes and same-name replacement alongside graph and HQL tests."
+}
