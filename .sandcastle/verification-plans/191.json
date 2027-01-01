@@ -1,0 +1,17 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.type.descriptor.*",
+    "--tests",
+    "org.hibernate.orm.test.mapping.basic.*",
+    "--tests",
+    "org.hibernate.orm.test.procedure.*",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "Check HHH-10117 SQL NULL versus zero and false across primitive result-set and callable extractors, neighboring descriptors, basic mappings, procedures and core formatting."
+}
