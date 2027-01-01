@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import static jakarta.persistence.FetchType.LAZY;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 @JiraKey("HHH-11208")
 @DomainModel(annotatedClasses = { NamedGraphPlanTest.Item.class, NamedGraphPlanTest.Person.class })
@@ -49,11 +50,18 @@ class NamedGraphPlanTest {
 		final var annotated = factory.findEntityGraphByName( "item.owner" );
 		check( scope, annotated, FETCH, true, false );
 		assertThat( cache.getNumberOfCachedQueryPlans() ).isEqualTo( originalPlans + 1 );
-		factory.addNamedEntityGraph( "stable.owner", annotated );
+		final var source = factory.createEntityGraph( Item.class );
+		final var nested = source.addSubgraph( "owner" );
+		factory.addNamedEntityGraph( "stable.owner", source );
+		nested.addAttributeNodes( "id" );
 		factory.addNamedEntityGraph( "stable.reviewer", factory.findEntityGraphByName( "item.reviewer" ) );
 		final var owner = factory.findEntityGraphByName( "stable.owner" );
 		final var reviewer = factory.findEntityGraphByName( "stable.reviewer" );
 		assertThat( owner.isMutable() ).isFalse();
+		final var registered = owner.getAttributeNode( "owner" ).getSubgraphs().get( Person.class );
+		assertThat( registered.getAttributeNodes() ).isEmpty();
+		assertThatIllegalStateException()
+				.isThrownBy( () -> registered.addAttributeNodes( "id" ) );
 		check( scope, owner, FETCH, true, false );
 		check( scope, owner, FETCH, true, false );
 		check( scope, reviewer, FETCH, false, true );
@@ -74,8 +82,8 @@ class NamedGraphPlanTest {
 		assertThat( replaced ).isNotSameAs( owner );
 		check( scope, replaced, FETCH, true, true );
 		check( scope, owner, FETCH, true, false );
-		assertThat( namedPlans ).isEqualTo( originalPlans + 4 );
-		assertThat( cache.getNumberOfCachedQueryPlans() ).isEqualTo( originalPlans + 5 );
+		assertThat( namedPlans ).isEqualTo( originalPlans + 1 );
+		assertThat( cache.getNumberOfCachedQueryPlans() ).isEqualTo( originalPlans + 1 );
 	}
 
 	private static void check(SessionFactoryScope scope, EntityGraph<?> graph, String hint,
