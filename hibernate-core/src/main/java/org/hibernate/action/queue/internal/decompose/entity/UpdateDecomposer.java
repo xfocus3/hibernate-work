@@ -60,6 +60,7 @@ import static java.util.Collections.unmodifiableMap;
 import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.hasSqlGeneratedUpdate;
 import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.hasValueGenerationOnExecution;
 import static org.hibernate.engine.internal.TenantIdHelper.MissingRowPolicy.THROW;
+import static org.hibernate.engine.internal.Versioning.excludedFromLocking;
 import static org.hibernate.generator.EventType.UPDATE;
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
@@ -1174,7 +1175,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 					attribute.breakDownJdbcValues(
 							previousValue,
 							(valueIndex, value, jdbcValueMapping) -> {
-								if ( !jdbcValueMapping.isFormula() ) { // skip formulas
+								if ( !jdbcValueMapping.isFormula() && !excludedFromLocking( jdbcValueMapping ) ) {
 									if ( optionalRowRestrictions != null ) {
 										optionalRowRestrictions.consume( valueIndex, value, jdbcValueMapping );
 									}

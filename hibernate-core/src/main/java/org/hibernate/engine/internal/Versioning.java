@@ -1,7 +1,10 @@
 package org.hibernate.engine.internal;
 
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.metamodel.mapping.AttributeMapping;
+import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.EntityVersionMapping;
+import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.java.VersionJavaType;
@@ -159,6 +162,16 @@ public final class Versioning {
 	 */
 	public static Object getVersion(Object[] fields, EntityPersister persister) {
 		return persister.isVersioned() ? fields[persister.getVersionPropertyIndex()] : null;
+	}
+
+	// Entity versionability covers the whole component. Its individual attributes can opt out.
+	public static boolean excludedFromLocking(SelectableMapping column) {
+		if ( column instanceof AttributeMapping attribute
+				&& attribute.getDeclaringType() instanceof EmbeddableMappingType ) {
+			final var metadata = attribute.getAttributeMetadata();
+			return metadata != null && !metadata.isIncludedInOptimisticLocking();
+		}
+		return false;
 	}
 
 	/**

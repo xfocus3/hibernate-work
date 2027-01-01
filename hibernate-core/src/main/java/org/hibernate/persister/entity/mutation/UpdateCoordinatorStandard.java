@@ -64,6 +64,7 @@ import org.hibernate.sql.model.internal.MutationOperationGroupFactory;
 import org.hibernate.sql.spi.mutation.jdbc.JdbcMutationOperation;
 
 import static org.hibernate.engine.OptimisticLockStyle.DIRTY;
+import static org.hibernate.engine.internal.Versioning.excludedFromLocking;
 import static org.hibernate.engine.internal.Versioning.isVersionIncrementRequired;
 import static org.hibernate.generator.EventType.UPDATE;
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
@@ -952,7 +953,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 				analysis,
 				null,
 				(valueIndex, updateAnalysis, noop, jdbcValue, columnMapping) -> {
-					if ( !columnMapping.isFormula() ) {
+					if ( !columnMapping.isFormula() && !excludedFromLocking( columnMapping ) ) {
 						updateAnalysis.registerColumnOptLock(
 								physicalTableMappingForMutation( entityPersister(), columnMapping ),
 								columnMapping.getSelectionExpression(),
@@ -1539,12 +1540,24 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			@Nonnull AttributeMapping attributeMapping,
 			@Nonnull TableUpdateBuilder<?> tableUpdateBuilder) {
 		if ( oldValues == null ) {
-			tableUpdateBuilder.addOptimisticLockRestrictions( attributeMapping );
+			for ( int i = 0; i < attributeMapping.getJdbcTypeCount(); i++ ) {
+				final var column = attributeMapping.getSelectable( i );
+				if ( !excludedFromLocking( column ) ) {
+					tableUpdateBuilder.addOptimisticLockRestriction( column );
+				}
+			}
 		}
 		else if ( tableUpdateBuilder.getOptimisticLockBindings() != null ) {
 			attributeMapping.decompose(
 					oldValues[attributeIndex],
+					0,
 					tableUpdateBuilder.getOptimisticLockBindings(),
+					null,
+					(index, bindings, unused, value, column) -> {
+						if ( !excludedFromLocking( column ) ) {
+							bindings.consume( index, value, column );
+						}
+					},
 					session
 			);
 		}
