@@ -50,6 +50,33 @@ public class ArraySetTest {
 	}
 
 	@Test
+	public void testNativeSingle(SessionFactoryScope scope) {
+		checkNative( scope, "the_array[1] = 'one'", null );
+	}
+
+	@Test
+	public void testNativePair(SessionFactoryScope scope) {
+		checkNative( scope, "the_array[1] = 'one', the_array[2] = 'two'", "two" );
+	}
+
+	@Test
+	public void testNativeWhole(SessionFactoryScope scope) {
+		checkNative( scope, "the_array = array['one','two','def']", "two" );
+	}
+
+	private void checkNative(SessionFactoryScope scope, String assignment, String middle) {
+		scope.inTransaction( session -> {
+			final int updated = session.createNativeMutationQuery(
+					"update EntityWithArrays set " + assignment + " where id = 2" )
+					.executeUpdate();
+			assertEquals( 1, updated );
+		} );
+		scope.inTransaction( session -> {
+			assertArrayEquals( new String[] { "one", middle, "def" }, session.find( EntityWithArrays.class, 2L ).getTheArray() );
+		} );
+	}
+
+	@Test
 	public void testControlPlain(SessionFactoryScope scope) {
 		checkExpression( scope, "['one', 'two', 'def']", "two" );
 	}
