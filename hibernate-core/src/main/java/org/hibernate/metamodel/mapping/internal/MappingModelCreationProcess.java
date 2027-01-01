@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.hibernate.PropertyNotFoundException;
 import org.hibernate.metamodel.mapping.ModelPart;
 import org.hibernate.metamodel.mapping.NonTransientException;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
@@ -115,7 +116,7 @@ public class MappingModelCreationProcess implements AuxiliaryMappingCreationCont
 					}
 				}
 				catch (Exception e) {
-					if ( e instanceof NonTransientException ) {
+					if ( e instanceof NonTransientException || e instanceof PropertyNotFoundException ) {
 						MAPPING_MODEL_CREATION_MESSAGE_LOGGER.debugf(
 								"Mapping-model creation encountered non-transient error: %s",
 								e
