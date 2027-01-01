@@ -351,17 +351,8 @@ public class CascadingActions {
 				EventSource session,
 				CollectionType collectionType,
 				Object collection) {
-			if ( collectionType.isInverse( session.getSessionFactory() ) ) {
-				// For now, don't throw when an unowned collection
-				// contains references to transient/deleted objects.
-				// Strictly speaking, we should throw: but it just
-				// feels a bit too heavy-handed, especially in the
-				// case where the entity isn't transient but removed.
-				return emptyIterator();
-			}
-			else {
-				return getLoadedElementsIterator( collectionType, collection );
-			}
+			// cascadeNow() has already applied the unowned association setting.
+			return getLoadedElementsIterator( collectionType, collection );
 		}
 
 		@Override
