@@ -26,11 +26,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @DomainModel(annotatedClasses = {
 		EmbeddableBlobCacheTest.Direct.class,
 		EmbeddableBlobCacheTest.Nested.class,
-		EmbeddableBlobCacheTest.Uncached.class
+		EmbeddableBlobCacheTest.Uncached.class,
+		EmbeddableBlobCacheTest.Materialized.class
 })
 @ServiceRegistry(settings = @Setting(name = AvailableSettings.USE_SECOND_LEVEL_CACHE, value = "true"))
 @SessionFactory(generateStatistics = true)
@@ -46,28 +48,54 @@ public class EmbeddableBlobCacheTest {
 	}
 
 	@Test
-	void direct(SessionFactoryScope scope) {
-		scope.inTransaction( session -> {
-			final var row = new Direct();
-			row.id = 1L;
-			row.payload = session.getLobHelper().createBlob( BYTES );
-			session.persist( row );
-			session.flush();
-		} );
-		scope.inTransaction( session -> checkBytes( session.find( Direct.class, 1L ).payload ) );
+	void identifyEmbeddedFailure(SessionFactoryScope scope) {
+		final var failure = assertThrows( UnsupportedOperationException.class, () ->
+				scope.inTransaction( session -> {
+					final var row = new Nested();
+					row.id = 2L;
+					row.data = new Data();
+					row.data.payload = session.getLobHelper().createBlob( BYTES );
+					session.persist( row );
+					session.flush();
+				} ) );
+		assertThat( failure ).hasMessage( "Blobs are not cacheable" );
+		assertThat( failure.getStackTrace() ).anyMatch( frame -> frame.getMethodName().equals( "disassemble" )
+				&& frame.getClassName().contains( "BlobJavaType" ) );
 	}
 
 	@Test
-	void embedded(SessionFactoryScope scope) {
+	void materializedRoundTrip(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			final var row = new Nested();
-			row.id = 2L;
-			row.data = new Data();
-			row.data.payload = session.getLobHelper().createBlob( BYTES );
+			final var row = new Materialized();
+			row.id = 4L;
+			row.data = new BytesData();
+			row.data.payload = BYTES.clone();
 			session.persist( row );
-			session.flush();
 		} );
-		scope.inTransaction( session -> checkBytes( session.find( Nested.class, 2L ).data.payload ) );
+		scope.inTransaction( session -> assertThat( session.find( Materialized.class, 4L ).data.payload )
+				.isEqualTo( BYTES ) );
+		final var statistics = scope.getSessionFactory().getStatistics();
+		statistics.clear();
+		scope.inTransaction( session -> assertThat( session.find( Materialized.class, 4L ).data.payload )
+				.isEqualTo( BYTES ) );
+		assertThat( statistics.getSecondLevelCacheHitCount() ).isEqualTo( 1 );
+	}
+
+	@Entity(name = "MaterializedBlob")
+	@Cacheable
+	@Cache(usage = CacheConcurrencyStrategy.NONSTRICT_READ_WRITE, includeLazy = false)
+	public static class Materialized {
+		@Id
+		Long id;
+		@Embedded
+		BytesData data;
+	}
+
+	@Embeddable
+	public static class BytesData {
+		@Lob
+		@Basic(fetch = FetchType.LAZY)
+		byte[] payload;
 	}
 
 	@Test
