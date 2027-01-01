@@ -351,17 +351,13 @@ public class CascadingActions {
 				EventSource session,
 				CollectionType collectionType,
 				Object collection) {
-			if ( collectionType.isInverse( session.getSessionFactory() ) ) {
-				// For now, don't throw when an unowned collection
-				// contains references to transient/deleted objects.
-				// Strictly speaking, we should throw: but it just
-				// feels a bit too heavy-handed, especially in the
-				// case where the entity isn't transient but removed.
+			// Only check loaded inverse collections, not queued additions to an unfetched one.
+			if ( collectionType.isInverse( session.getSessionFactory() )
+					&& collection instanceof PersistentCollection<?> persistentCollection
+					&& !persistentCollection.wasInitialized() ) {
 				return emptyIterator();
 			}
-			else {
-				return getLoadedElementsIterator( collectionType, collection );
-			}
+			return getLoadedElementsIterator( collectionType, collection );
 		}
 
 		@Override

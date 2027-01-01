@@ -898,7 +898,17 @@ public final class Cascade {
 							CascadeTraceEvent.ValueResolution.COLLECTION_ITERATOR
 					) );
 				}
+				final boolean checkingInverse = action == CascadingActions.CHECK_ON_FLUSH
+						&& collectionType.isInverse( eventSource.getFactory() );
 				while ( iterator.hasNext() ) {
+					final var element = iterator.next();
+					if ( checkingInverse && element != null ) {
+						// Removing a child need not update the inverse collection in memory.
+						final var entry = eventSource.getPersistenceContextInternal().getEntry( element );
+						if ( entry != null && entry.getStatus().isDeletedOrGone() ) {
+							continue;
+						}
+					}
 					if ( context.traceEnabled() ) {
 						context.trace( new CascadeTraceEvent.Node(
 								context.currentPathTraceLocation( elemType, style ),
@@ -910,7 +920,7 @@ public final class Cascade {
 							context,
 							-1,
 							parent,
-							iterator.next(),
+							element,
 							elemType,
 							style,
 						propertyName,
