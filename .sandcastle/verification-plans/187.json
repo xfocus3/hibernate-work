@@ -1,0 +1,19 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.merge.*",
+    "--tests",
+    "org.hibernate.orm.test.collection.map.*",
+    "--tests",
+    "org.hibernate.orm.test.collection.mapkey.*",
+    "--tests",
+    "org.hibernate.orm.test.collection.mapkeycolumn.*",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "Check HHH-11414 listener visibility and retained callback edits during merge, direct persist, empty maps, neighboring map and map-key mappings and formatting."
+}
