@@ -30,70 +30,58 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SessionFactory
 public class TablePerClassSecondaryInsertTest {
 	@Test
-	void rootInsert(SessionFactoryScope scope) {
-		insertDocument( scope, new Document(), 1L, "base_document" );
+	void updateRoot(SessionFactoryScope scope) {
+		final Document root = new Document();
+		root.id = 1L;
+		checkUpdate( scope, root, () -> root.detail = "changed", "base_document", "document_info" );
 	}
 
 	@Test
-	void subtypeInsert(SessionFactoryScope scope) {
-		insertDocument( scope, new Book(), 2L, "book_document" );
+	void updateLeaf(SessionFactoryScope scope) {
+		final RecordChild leaf = new RecordChild();
+		leaf.id = 2L;
+		checkUpdate( scope, leaf, () -> leaf.detail = "changed", "child_record", "child_info" );
 	}
 
-	private void insertDocument(SessionFactoryScope scope, Document document, long id, String primaryTable) {
-		document.id = id;
-		document.detail = "detail";
+	@Test
+	void updatePlain(SessionFactoryScope scope) {
+		final Plain plain = new Plain();
+		plain.id = 3L;
+		checkUpdate( scope, plain, () -> plain.detail = "changed", "plain_record", "plain_info" );
+	}
+
+	private void checkUpdate(SessionFactoryScope scope, Object entity, Runnable change, String primary, String secondary) {
 		scope.inTransaction( session -> {
-			session.persist( document );
+			session.persist( entity );
+			session.flush();
+			// Simulate a row supplied by the database rather than by the insert.
+			session.createNativeMutationQuery( "insert into " + secondary + " (owner_id, info_text) "
+					+ "select id, 'before' from " + primary + " where id not in (select owner_id from " + secondary + ")" )
+					.executeUpdate();
+			change.run();
 			try {
 				session.flush();
 			}
 			catch (SQLGrammarException failure) {
 				final String sql = failure.getSQL();
-				if ( sql != null && sql.contains( "insert into " + primaryTable ) ) {
+				if ( sql != null && sql.contains( "update " + primary ) ) {
 					assertThat( sql ).doesNotContain( "info_text" );
 				}
 				throw failure;
 			}
-			assertThat( session.createNativeQuery(
-					"select info_text from document_info where document_id = :id", String.class )
-					.setParameter( "id", id ).getSingleResult() ).isEqualTo( "detail" );
-		} );
-	}
-
-	@Test
-	void secondaryWithoutInheritance(SessionFactoryScope scope) {
-		scope.inTransaction( session -> {
-			final Plain plain = new Plain();
-			plain.id = 3L;
-			plain.detail = "plain";
-			session.persist( plain );
-			session.flush();
-			session.clear();
-			assertThat( session.find( Plain.class, 3L ).detail ).isEqualTo( "plain" );
-		} );
-	}
-
-	@Test
-	void inheritanceWithoutSecondary(SessionFactoryScope scope) {
-		scope.inTransaction( session -> {
-			final RecordChild child = new RecordChild();
-			child.id = 4L;
-			child.detail = "record";
-			session.persist( child );
-			session.flush();
-			session.clear();
-			assertThat( session.find( RecordChild.class, 4L ).detail ).isEqualTo( "record" );
+			assertThat( session.createNativeQuery( "select info_text from " + secondary, String.class )
+					.getSingleResult() ).isEqualTo( "changed" );
 		} );
 	}
 
 	@Entity(name = "Document")
 	@Table(name = "base_document")
 	@Inheritance(strategy = TABLE_PER_CLASS)
-	@SecondaryTable(name = "document_info", pkJoinColumns = @PrimaryKeyJoinColumn(name = "document_id"))
+	@SecondaryTable(name = "document_info", pkJoinColumns = @PrimaryKeyJoinColumn(name = "owner_id"))
 	public static class Document {
 		@Id
 		long id;
-		@Column(name = "info_text", table = "document_info")
+		@Column(name = "info_text", table = "document_info", insertable = false)
 		String detail;
 	}
 
@@ -103,11 +91,12 @@ public class TablePerClassSecondaryInsertTest {
 	}
 
 	@Entity(name = "Plain")
-	@SecondaryTable(name = "plain_info", pkJoinColumns = @PrimaryKeyJoinColumn(name = "plain_id"))
+	@Table(name = "plain_record")
+	@SecondaryTable(name = "plain_info", pkJoinColumns = @PrimaryKeyJoinColumn(name = "owner_id"))
 	public static class Plain {
 		@Id
 		long id;
-		@Column(name = "info_text", table = "plain_info")
+		@Column(name = "info_text", table = "plain_info", insertable = false)
 		String detail;
 	}
 
@@ -116,10 +105,13 @@ public class TablePerClassSecondaryInsertTest {
 	public static class RecordBase {
 		@Id
 		long id;
-		String detail;
 	}
 
 	@Entity(name = "RecordChild")
+	@Table(name = "child_record")
+	@SecondaryTable(name = "child_info", pkJoinColumns = @PrimaryKeyJoinColumn(name = "owner_id"))
 	public static class RecordChild extends RecordBase {
+		@Column(name = "info_text", table = "child_info", insertable = false)
+		String detail;
 	}
 }
