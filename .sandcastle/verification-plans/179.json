@@ -1,0 +1,17 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.mapping.MissingNestedSetterTest",
+    "--tests",
+    "org.hibernate.orm.test.boot.*",
+    "--tests",
+    "org.hibernate.orm.test.mapping.embeddable.*",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "Check HHH-18939 missing setter failure, valid nested property access, boot and embeddable mappings."
+}
