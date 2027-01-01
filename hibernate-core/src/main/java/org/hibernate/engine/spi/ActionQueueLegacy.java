@@ -1446,7 +1446,11 @@ public class ActionQueueLegacy implements org.hibernate.action.queue.spi.ActionQ
 				insertInfos.add(insertInfo);
 				if ( insertInfo.transitiveIncomingDependencies != null ) {
 					for ( var dependency : insertInfo.transitiveIncomingDependencies ) {
-						dependentEntityNames.add( dependency.insertAction.getEntityName() );
+						final String dependencyName = dependency.insertAction.getEntityName();
+						// Scheduling preserves the order of inserts within a group.
+						if ( !entityName.equals( dependencyName ) || dependency.index >= insertInfo.index ) {
+							dependentEntityNames.add( dependencyName );
+						}
 					}
 				}
 			}
