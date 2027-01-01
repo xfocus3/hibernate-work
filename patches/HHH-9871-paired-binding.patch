@@ -1,0 +1,62 @@
+diff --git a/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java b/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java
+--- a/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java
++++ b/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java
+@@ -7158,7 +7158,20 @@
+ //		else {
+ //			bindingTypeExplicit = binding.getExplicitTemporalPrecision() != null;
+ //		}
+-		final var mapping = determineValueMapping( sqmParameter, paramType, bindingTypeExplicit );
++		final var mapping = determineValueMapping( sqmParameter, paramType, bindingTypeExplicit );
++		if ( !bindingTypeExplicit && !hasOpaqueComparison( mapping )
++				&& getInferredValueMapping() instanceof BasicValuedMapping inferred
++				&& !hasOpaqueComparison( inferred ) ) {
++			final var jdbcMapping = inferred.getJdbcMapping();
++			final var javaType = jdbcMapping.getMappedJavaType().getJavaTypeClass();
++			if ( javaType != null && !javaType.isArray()
++					&& sqmParameter.getJavaTypeDescriptor() != null
++					&& javaType == sqmParameter.getJavaTypeDescriptor().getJavaTypeClass()
++					&& ( javaType.isEnum() || jdbcMapping.getValueConverter() != null
++							|| mapping instanceof BasicValuedMapping basic && basic.getJdbcMapping().getValueConverter() != null ) ) {
++				return inferred;
++			}
++		}
+ 		if ( hasOpaqueComparison( mapping ) ) {
+ 			// An opaque comparison supplies its own binder. If the parameter is shared
+ 			// with a plain column, use that column's mapping for the shared binding.
+@@ -7344,7 +7357,8 @@
+ 		final var aggregateMapping = valueMapping instanceof EmbeddableValuedModelPart embedded
+ 				? embedded.getEmbeddableTypeDescriptor().getAggregateMapping()
+ 				: null;
+-		final int parameterId = valueMapping instanceof EmbeddableValuedModelPart
++		final int parameterId = valueMapping instanceof EmbeddableValuedModelPart
++				|| valueMapping instanceof BasicValuedMapping
+ 				? embeddableParameterId( aggregateMapping == null ? valueMapping : aggregateMapping.getJdbcMapping(), jdbcParams )
+ 				: jdbcParams == null
+ 						? jdbcParameters.getJdbcParameters().size()
+diff --git a/hibernate-core/src/main/java/org/hibernate/query/sqm/internal/SqmUtil.java b/hibernate-core/src/main/java/org/hibernate/query/sqm/internal/SqmUtil.java
+--- a/hibernate-core/src/main/java/org/hibernate/query/sqm/internal/SqmUtil.java
++++ b/hibernate-core/src/main/java/org/hibernate/query/sqm/internal/SqmUtil.java
+@@ -722,6 +722,23 @@
+ 				final boolean repeated = sqmParameters.size() > 1 || jdbcParamsBinds.size() > 1;
+ 				for ( int i = 0; i < jdbcParamsBinds.size(); i++ ) {
+ 					final var jdbcParams = jdbcParamsBinds.get( i );
++					if ( jdbcParamsBinds.size() == 2 && jdbcParams.size() == 1
++							&& jdbcParamsBinds.get( 1 - i ).size() == 1
++							&& domainParamBinding.getExplicitTemporalPrecision() == null ) {
++						final var current = jdbcParams.get( 0 );
++						final var other = jdbcParamsBinds.get( 1 - i ).get( 0 );
++						final var here = current.getExpressionType().getSingleJdbcMapping();
++						final var there = other.getExpressionType().getSingleJdbcMapping();
++						final var javaType = here.getMappedJavaType().getJavaTypeClass();
++						if ( current.getEntityMapping() == null && other.getEntityMapping() == null
++								&& javaType != null && !javaType.isArray() && here != there
++								&& javaType == there.getMappedJavaType().getJavaTypeClass()
++								&& ( javaType.isEnum() || here.getValueConverter() != null || there.getValueConverter() != null ) ) {
++							jdbcParameterBindings.addBinding( current,
++									new JdbcParameterBindingImpl( here, here.convertToRelationalValue( bindValue ) ) );
++							continue;
++						}
++					}
+ 					final var mapping = repeated && domainParamBinding.getExplicitTemporalPrecision() == null
+ 							? scalarMappingForOccurrence( bindingJdbcMapping, jdbcParams )
+ 							: bindingJdbcMapping;
