@@ -8,6 +8,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.PostPersist;
 
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
@@ -47,6 +48,34 @@ class QueuedOrphanRemovalTest {
 	})
 	void cascadeOnly(String step, boolean clearOwner, SessionFactoryScope scope) {
 		checkRemoval( step, clearOwner, false, scope );
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"NONE,false,false,0", "PARENT,true,false,1", "CHILD,true,true,0", "FLUSH,true,true,0"
+	})
+	void cascadeState(String step, boolean managed, boolean inserted, int remaining, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var owner = new Owner();
+			session.persist( owner );
+			session.flush();
+			final var detail = new Detail( owner, "removed" );
+			owner.details.add( detail );
+			assertThat( session.contains( detail ) ).isFalse();
+			switch ( step ) {
+				case "NONE" -> {}
+				case "PARENT" -> session.createSelectionQuery( "from OrphanOwner", Owner.class ).getResultList();
+				case "CHILD" -> session.createSelectionQuery( "from OrphanDetail", Detail.class ).getResultList();
+				case "FLUSH" -> session.flush();
+				default -> throw new IllegalArgumentException( step );
+			}
+			assertThat( session.contains( detail ) ).isEqualTo( managed );
+			assertThat( detail.inserted ).isEqualTo( inserted );
+			owner.details.remove( detail );
+			detail.owner = null;
+		} );
+		scope.inTransaction( session -> assertThat( session.createSelectionQuery(
+				"select label from OrphanDetail", String.class ).getResultList() ).hasSize( remaining ) );
 	}
 
 	private void checkRemoval(String step, boolean clearOwner, boolean persistChild, SessionFactoryScope scope) {
@@ -100,6 +129,12 @@ class QueuedOrphanRemovalTest {
 		@Id @GeneratedValue Long id;
 		@ManyToOne(fetch = LAZY) Owner owner;
 		String label;
+		transient boolean inserted;
+
+		@PostPersist
+		void inserted() {
+			inserted = true;
+		}
 
 		Detail() {
 		}
