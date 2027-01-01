@@ -5,7 +5,6 @@ import java.util.HashSet;
 import java.util.Set;
 
 import org.hibernate.testing.orm.junit.DomainModel;
-import org.hibernate.testing.orm.junit.FailureExpected;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -26,6 +25,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * @author Jan Schatteman
  */
@@ -39,31 +40,33 @@ public class NestedIdClassTest {
 
 	@Test
 	@JiraKey("HHH-14340")
-	@FailureExpected(reason = "duplicate column in the generated SQL")
-	public void testIdClass(SessionFactoryScope scope) {
-		scope.inTransaction(
-				session -> {
-					Asset asset = new Asset();
-					asset.setId(1L);
-					asset.setTenantId(2L);
-					AssetTypeAttribute assetTypeAttribute = new AssetTypeAttribute();
-					assetTypeAttribute.setId(3L);
-					assetTypeAttribute.setName("TestAttribute");
+	void testIdClass(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var attribute = new AssetTypeAttribute();
+			attribute.setName( "TestAttribute" );
+			session.persist( attribute );
 
-					AssetAssetTypeAttribute assetAssetTypeAttribute = new AssetAssetTypeAttribute();
+			final var asset = new Asset();
+			asset.setId( 17L );
+			asset.setTenantId( 29L );
+			final var link = new AssetAssetTypeAttribute();
+			link.setAsset( asset );
+			link.setAssetId( asset.getId() );
+			link.setTenantId( asset.getTenantId() );
+			link.setAssetTypeAttributeId( attribute.getId() );
+			asset.setAssetAssetTypeAttributes( new HashSet<>() );
+			asset.getAssetAssetTypeAttributes().add( link );
+			session.persist( asset );
+			session.flush();
+			session.clear();
 
-					assetAssetTypeAttribute.setAssetTypeAttributeId(assetTypeAttribute.getId());
-					assetAssetTypeAttribute.setAsset(asset);
-					asset.setAssetAssetTypeAttributes(new HashSet<>());
-					asset.getAssetAssetTypeAttributes().add(assetAssetTypeAttribute);
-
-					session.persist(asset);
-
-					for (AssetAssetTypeAttribute assetAssetTypeAttribute1 : asset.getAssetAssetTypeAttributes()) {
-						session.persist(assetAssetTypeAttribute1);
-					}
-				}
-		);
+			final var id = new AssetAttributeId( asset.getId(), attribute.getId(), asset.getTenantId() );
+			final var loaded = session.find( AssetAssetTypeAttribute.class, id );
+			assertThat( loaded ).isNotNull();
+			assertThat( loaded.getAssetId() ).isEqualTo( asset.getId() );
+			assertThat( loaded.getTenantId() ).isEqualTo( asset.getTenantId() );
+			assertThat( loaded.getAssetTypeAttributeId() ).isEqualTo( attribute.getId() );
+		} );
 	}
 
 	@Entity(name = "Asset")
