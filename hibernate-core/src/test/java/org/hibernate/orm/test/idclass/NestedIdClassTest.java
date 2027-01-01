@@ -5,7 +5,6 @@ import java.util.HashSet;
 import java.util.Set;
 
 import org.hibernate.testing.orm.junit.DomainModel;
-import org.hibernate.testing.orm.junit.FailureExpected;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -26,6 +25,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * @author Jan Schatteman
  */
@@ -39,7 +40,6 @@ public class NestedIdClassTest {
 
 	@Test
 	@JiraKey("HHH-14340")
-	@FailureExpected(reason = "duplicate column in the generated SQL")
 	public void testIdClass(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
@@ -64,6 +64,37 @@ public class NestedIdClassTest {
 					}
 				}
 		);
+	}
+
+	@Test
+	void populatedKeyAndReferencedRow(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var attribute = new AssetTypeAttribute();
+			attribute.setName( "persisted" );
+			session.persist( attribute );
+			final var asset = new Asset();
+			asset.setId( 17L );
+			asset.setTenantId( 29L );
+			session.persist( asset );
+			session.flush();
+
+			final var link = new AssetAssetTypeAttribute();
+			link.setAsset( asset );
+			link.setAssetId( asset.getId() );
+			link.setTenantId( asset.getTenantId() );
+			link.setAssetTypeAttribute( attribute );
+			link.setAssetTypeAttributeId( attribute.getId() );
+			session.persist( link );
+			session.flush();
+			session.clear();
+
+			final var id = new AssetAttributeId( 17L, attribute.getId(), 29L );
+			final var loaded = session.find( AssetAssetTypeAttribute.class, id );
+			assertThat( loaded ).isNotNull();
+			assertThat( loaded.getAsset().getId() ).isEqualTo( 17L );
+			assertThat( loaded.getAsset().getTenantId() ).isEqualTo( 29L );
+			assertThat( loaded.getAssetTypeAttribute().getId() ).isEqualTo( attribute.getId() );
+		} );
 	}
 
 	@Entity(name = "Asset")
