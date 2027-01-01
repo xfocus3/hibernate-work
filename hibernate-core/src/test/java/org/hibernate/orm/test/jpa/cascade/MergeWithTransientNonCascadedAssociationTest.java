@@ -82,23 +82,6 @@ public class MergeWithTransientNonCascadedAssociationTest {
 	}
 
 	@Test
-	@Jpa(annotatedClasses = {Person.class, Address.class},
-			integrationSettings = @Setting(name = UNOWNED_ASSOCIATION_TRANSIENT_CHECK, value = "false"))
-	void nonStrictInverseElement(EntityManagerFactoryScope scope) {
-		final var person = new Person();
-		scope.inTransaction( em -> em.persist( person ) );
-		final var child = new Address();
-		child.person = person;
-		person.inverse.add( child );
-		scope.inTransaction( em -> {
-			assertFalse( em.getEntityManagerFactory().unwrap( SessionFactoryImplementor.class )
-					.getSessionFactoryOptions().isUnownedAssociationTransientCheck() );
-			em.merge( person );
-			em.flush();
-		} );
-	}
-
-	@Test
 	void removedInverseElement(EntityManagerFactoryScope scope) {
 		final var person = new Person();
 		final var child = new Address();
@@ -159,7 +142,7 @@ public class MergeWithTransientNonCascadedAssociationTest {
 		@ManyToOne
 		private Address address;
 		@OneToMany(mappedBy = "person")
-		private List<Address> inverse = new ArrayList<>();
+		List<Address> inverse = new ArrayList<>();
 		@OneToMany
 		private List<Address> owned = new ArrayList<>();
 
@@ -173,6 +156,26 @@ public class MergeWithTransientNonCascadedAssociationTest {
 		@GeneratedValue
 		private Integer id;
 		@ManyToOne
-		private Person person;
+		Person person;
+	}
+}
+
+@Jpa(annotatedClasses = {MergeWithTransientNonCascadedAssociationTest.Person.class,
+		MergeWithTransientNonCascadedAssociationTest.Address.class},
+		integrationSettings = @Setting(name = UNOWNED_ASSOCIATION_TRANSIENT_CHECK, value = "false"))
+class NonStrictInverseCollectionTest {
+	@Test
+	void nonStrictInverseElement(EntityManagerFactoryScope scope) {
+		final var person = new MergeWithTransientNonCascadedAssociationTest.Person();
+		scope.inTransaction( em -> em.persist( person ) );
+		final var child = new MergeWithTransientNonCascadedAssociationTest.Address();
+		child.person = person;
+		person.inverse.add( child );
+		scope.inTransaction( em -> {
+			assertFalse( em.getEntityManagerFactory().unwrap( SessionFactoryImplementor.class )
+					.getSessionFactoryOptions().isUnownedAssociationTransientCheck() );
+			em.merge( person );
+			em.flush();
+		} );
 	}
 }
