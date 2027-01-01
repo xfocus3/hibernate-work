@@ -1,125 +1,111 @@
 package org.hibernate.orm.test.mapping;
 
-import org.hibernate.exception.SQLGrammarException;
+import org.hibernate.MappingException;
+import org.hibernate.boot.MetadataSources;
 
-import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
-import org.hibernate.testing.orm.junit.SessionFactory;
-import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.junit.jupiter.api.Test;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
-import jakarta.persistence.PrimaryKeyJoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SecondaryTable;
-import jakarta.persistence.Table;
 
 import static jakarta.persistence.InheritanceType.TABLE_PER_CLASS;
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @JiraKey("HHH-12676")
-@DomainModel(annotatedClasses = {
-		TablePerClassSecondaryInsertTest.Document.class,
-		TablePerClassSecondaryInsertTest.Book.class,
-		TablePerClassSecondaryInsertTest.Plain.class,
-		TablePerClassSecondaryInsertTest.RecordBase.class,
-		TablePerClassSecondaryInsertTest.RecordChild.class
-})
-@SessionFactory
-public class TablePerClassSecondaryInsertTest {
+class TablePerClassSecondaryInsertTest {
 	@Test
-	void rootInsert(SessionFactoryScope scope) {
-		insertDocument( scope, new Document(), 1L, "base_document" );
+	void secondaryTableOnRoot() {
+		assertThatThrownBy( () -> buildFactory( Document.class, Book.class ) )
+				.isInstanceOf( MappingException.class )
+				.hasMessageContaining( "TABLE_PER_CLASS" )
+				.hasMessageContaining( "document_info" );
 	}
 
 	@Test
-	void subtypeInsert(SessionFactoryScope scope) {
-		insertDocument( scope, new Book(), 2L, "book_document" );
+	void secondaryTableOnSubclass() {
+		assertThatThrownBy( () -> buildFactory( Item.class, Product.class ) )
+				.isInstanceOf( MappingException.class )
+				.hasMessageContaining( "TABLE_PER_CLASS" )
+				.hasMessageContaining( "product_info" );
 	}
 
-	private void insertDocument(SessionFactoryScope scope, Document document, long id, String primaryTable) {
-		document.id = id;
-		document.detail = "detail";
-		scope.inTransaction( session -> {
-			session.persist( document );
-			try {
-				session.flush();
+	@Test
+	void rootWithoutSubclasses() {
+		buildFactory( Document.class );
+	}
+
+	@Test
+	void readOnlyColumn() {
+		buildFactory( Item.class, ReadOnlyItem.class );
+	}
+
+	@Test
+	void associationJoinTable() {
+		buildFactory( Item.class, LinkedItem.class, Category.class );
+	}
+
+	private static void buildFactory(Class<?>... entities) {
+		try ( var registry = ServiceRegistryUtil.serviceRegistry() ) {
+			final var sources = new MetadataSources( registry );
+			for ( var entity : entities ) {
+				sources.addAnnotatedClass( entity );
 			}
-			catch (SQLGrammarException failure) {
-				final String sql = failure.getSQL();
-				if ( sql != null && sql.contains( "insert into " + primaryTable ) ) {
-					assertThat( sql ).doesNotContain( "info_text" );
-				}
-				throw failure;
-			}
-			assertThat( session.createNativeQuery(
-					"select info_text from document_info where document_id = :id", String.class )
-					.setParameter( "id", id ).getSingleResult() ).isEqualTo( "detail" );
-		} );
+			sources.buildMetadata().buildSessionFactory().close();
+		}
 	}
 
-	@Test
-	void secondaryWithoutInheritance(SessionFactoryScope scope) {
-		scope.inTransaction( session -> {
-			final Plain plain = new Plain();
-			plain.id = 3L;
-			plain.detail = "plain";
-			session.persist( plain );
-			session.flush();
-			session.clear();
-			assertThat( session.find( Plain.class, 3L ).detail ).isEqualTo( "plain" );
-		} );
-	}
-
-	@Test
-	void inheritanceWithoutSecondary(SessionFactoryScope scope) {
-		scope.inTransaction( session -> {
-			final RecordChild child = new RecordChild();
-			child.id = 4L;
-			child.detail = "record";
-			session.persist( child );
-			session.flush();
-			session.clear();
-			assertThat( session.find( RecordChild.class, 4L ).detail ).isEqualTo( "record" );
-		} );
-	}
-
-	@Entity(name = "Document")
-	@Table(name = "base_document")
+	@Entity
 	@Inheritance(strategy = TABLE_PER_CLASS)
-	@SecondaryTable(name = "document_info", pkJoinColumns = @PrimaryKeyJoinColumn(name = "document_id"))
-	public static class Document {
+	@SecondaryTable(name = "document_info")
+	static class Document {
 		@Id
 		long id;
-		@Column(name = "info_text", table = "document_info")
+		@Column(table = "document_info")
 		String detail;
 	}
 
-	@Entity(name = "Book")
-	@Table(name = "book_document")
-	public static class Book extends Document {
+	@Entity
+	static class Book extends Document {
 	}
 
-	@Entity(name = "Plain")
-	@SecondaryTable(name = "plain_info", pkJoinColumns = @PrimaryKeyJoinColumn(name = "plain_id"))
-	public static class Plain {
-		@Id
-		long id;
-		@Column(name = "info_text", table = "plain_info")
-		String detail;
-	}
-
-	@Entity(name = "RecordBase")
+	@Entity
 	@Inheritance(strategy = TABLE_PER_CLASS)
-	public static class RecordBase {
+	static class Item {
 		@Id
 		long id;
+	}
+
+	@Entity
+	@SecondaryTable(name = "product_info")
+	static class Product extends Item {
+		@Column(table = "product_info")
 		String detail;
 	}
 
-	@Entity(name = "RecordChild")
-	public static class RecordChild extends RecordBase {
+	@Entity
+	@SecondaryTable(name = "item_info")
+	static class ReadOnlyItem extends Item {
+		@Column(table = "item_info", insertable = false, updatable = false)
+		String detail;
+	}
+
+	@Entity
+	static class LinkedItem extends Item {
+		@ManyToOne
+		@JoinTable(name = "item_category")
+		Category category;
+	}
+
+	@Entity
+	static class Category {
+		@Id
+		long id;
 	}
 }
