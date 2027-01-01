@@ -1,117 +1,107 @@
 package org.hibernate.orm.test.mapping;
 
-import org.hibernate.exception.SQLGrammarException;
+import org.hibernate.MappingException;
+import org.hibernate.annotations.SecondaryRow;
+import org.hibernate.boot.MetadataSources;
 
-import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
-import org.hibernate.testing.orm.junit.SessionFactory;
-import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.junit.jupiter.api.Test;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
-import jakarta.persistence.PrimaryKeyJoinColumn;
 import jakarta.persistence.SecondaryTable;
-import jakarta.persistence.Table;
 
 import static jakarta.persistence.InheritanceType.TABLE_PER_CLASS;
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @JiraKey("HHH-12676")
-@DomainModel(annotatedClasses = {
-		TablePerClassSecondaryInsertTest.Document.class,
-		TablePerClassSecondaryInsertTest.Book.class,
-		TablePerClassSecondaryInsertTest.Plain.class,
-		TablePerClassSecondaryInsertTest.RecordBase.class,
-		TablePerClassSecondaryInsertTest.RecordChild.class
-})
-@SessionFactory
-public class TablePerClassSecondaryInsertTest {
+class TablePerClassSecondaryInsertTest {
 	@Test
-	void updateRoot(SessionFactoryScope scope) {
-		final Document root = new Document();
-		root.id = 1L;
-		checkUpdate( scope, root, () -> root.detail = "changed", "base_document", "document_info" );
+	void insertOnlyColumnOnRoot() {
+		assertThatThrownBy( () -> buildFactory( Document.class, Book.class ) )
+				.isInstanceOf( MappingException.class )
+				.hasMessageContaining( "TABLE_PER_CLASS" )
+				.hasMessageContaining( "detail" )
+				.hasMessageContaining( "document_info" );
 	}
 
 	@Test
-	void updateLeaf(SessionFactoryScope scope) {
-		final RecordChild leaf = new RecordChild();
-		leaf.id = 2L;
-		checkUpdate( scope, leaf, () -> leaf.detail = "changed", "child_record", "child_info" );
+	void updateOnlyColumnOnSubclass() {
+		assertThatThrownBy( () -> buildFactory( Item.class, Product.class ) )
+				.isInstanceOf( MappingException.class )
+				.hasMessageContaining( "TABLE_PER_CLASS" )
+				.hasMessageContaining( "detail" )
+				.hasMessageContaining( "product_info" );
 	}
 
 	@Test
-	void updatePlain(SessionFactoryScope scope) {
-		final Plain plain = new Plain();
-		plain.id = 3L;
-		checkUpdate( scope, plain, () -> plain.detail = "changed", "plain_record", "plain_info" );
+	void rootWithoutSubclasses() {
+		buildFactory( Document.class );
 	}
 
-	private void checkUpdate(SessionFactoryScope scope, Object entity, Runnable change, String primary, String secondary) {
-		scope.inTransaction( session -> {
-			session.persist( entity );
-			session.flush();
-			// Simulate a row supplied by the database rather than by the insert.
-			session.createNativeMutationQuery( "insert into " + secondary + " (owner_id, info_text) "
-					+ "select id, 'before' from " + primary + " where id not in (select owner_id from " + secondary + ")" )
-					.executeUpdate();
-			change.run();
-			try {
-				session.flush();
+	@Test
+	void readOnlyColumn() {
+		buildFactory( Item.class, ReadOnlyItem.class );
+	}
+
+	@Test
+	void unownedSecondaryTable() {
+		buildFactory( Item.class, ExternalItem.class );
+	}
+
+	private static void buildFactory(Class<?>... entities) {
+		try ( var registry = ServiceRegistryUtil.serviceRegistry() ) {
+			final var sources = new MetadataSources( registry );
+			for ( var entity : entities ) {
+				sources.addAnnotatedClass( entity );
 			}
-			catch (SQLGrammarException failure) {
-				final String sql = failure.getSQL();
-				if ( sql != null && sql.contains( "update " + primary ) ) {
-					assertThat( sql ).doesNotContain( "info_text" );
-				}
-				throw failure;
-			}
-			assertThat( session.createNativeQuery( "select info_text from " + secondary, String.class )
-					.getSingleResult() ).isEqualTo( "changed" );
-		} );
+			sources.buildMetadata().buildSessionFactory().close();
+		}
 	}
 
-	@Entity(name = "Document")
-	@Table(name = "base_document")
+	@Entity
 	@Inheritance(strategy = TABLE_PER_CLASS)
-	@SecondaryTable(name = "document_info", pkJoinColumns = @PrimaryKeyJoinColumn(name = "owner_id"))
-	public static class Document {
+	@SecondaryTable(name = "document_info")
+	static class Document {
 		@Id
 		long id;
-		@Column(name = "info_text", table = "document_info", insertable = false)
+		@Column(table = "document_info", updatable = false)
 		String detail;
 	}
 
-	@Entity(name = "Book")
-	@Table(name = "book_document")
-	public static class Book extends Document {
+	@Entity
+	static class Book extends Document {
 	}
 
-	@Entity(name = "Plain")
-	@Table(name = "plain_record")
-	@SecondaryTable(name = "plain_info", pkJoinColumns = @PrimaryKeyJoinColumn(name = "owner_id"))
-	public static class Plain {
+	@Entity
+	@Inheritance(strategy = TABLE_PER_CLASS)
+	static class Item {
 		@Id
 		long id;
-		@Column(name = "info_text", table = "plain_info", insertable = false)
+	}
+
+	@Entity
+	@SecondaryTable(name = "product_info")
+	static class Product extends Item {
+		@Column(table = "product_info", insertable = false)
 		String detail;
 	}
 
-	@Entity(name = "RecordBase")
-	@Inheritance(strategy = TABLE_PER_CLASS)
-	public static class RecordBase {
-		@Id
-		long id;
+	@Entity
+	@SecondaryTable(name = "item_info")
+	static class ReadOnlyItem extends Item {
+		@Column(table = "item_info", insertable = false, updatable = false)
+		String detail;
 	}
 
-	@Entity(name = "RecordChild")
-	@Table(name = "child_record")
-	@SecondaryTable(name = "child_info", pkJoinColumns = @PrimaryKeyJoinColumn(name = "owner_id"))
-	public static class RecordChild extends RecordBase {
-		@Column(name = "info_text", table = "child_info", insertable = false)
+	@Entity
+	@SecondaryTable(name = "external_info")
+	@SecondaryRow(table = "external_info", owned = false)
+	static class ExternalItem extends Item {
+		@Column(table = "external_info")
 		String detail;
 	}
 }
