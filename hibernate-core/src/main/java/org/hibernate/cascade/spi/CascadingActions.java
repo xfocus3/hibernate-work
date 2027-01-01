@@ -351,7 +351,12 @@ public class CascadingActions {
 				EventSource session,
 				CollectionType collectionType,
 				Object collection) {
-			// cascadeNow() has already applied the unowned association setting.
+			// Only check loaded inverse collections, not queued additions to an unfetched one.
+			if ( collectionType.isInverse( session.getSessionFactory() )
+					&& collection instanceof PersistentCollection<?> persistentCollection
+					&& !persistentCollection.wasInitialized() ) {
+				return emptyIterator();
+			}
 			return getLoadedElementsIterator( collectionType, collection );
 		}
 
