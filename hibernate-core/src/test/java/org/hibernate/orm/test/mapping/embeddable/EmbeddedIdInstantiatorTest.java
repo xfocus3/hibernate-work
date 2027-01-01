@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @Jira("https://hibernate.atlassian.net/browse/HHH-15070")
-@DomainModel(annotatedClasses = { EmbeddedIdInstantiatorTest.Customer.class, EmbeddedIdInstantiatorTest.Supplier.class })
+@DomainModel(annotatedClasses = { EmbeddedIdInstantiatorTest.Customer.class, EmbeddedIdInstantiatorTest.Supplier.class, EmbeddedIdInstantiatorTest.Member.class })
 @SessionFactory
 class EmbeddedIdInstantiatorTest {
 	@Test
@@ -49,6 +49,51 @@ class EmbeddedIdInstantiatorTest {
 		} );
 	}
 
+	@Test
+	void recordUsesAnnotatedFactory(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var member = new Member();
+			member.id = new RecordId( "R" );
+			session.persist( member );
+			session.flush();
+			session.clear();
+			final var loaded = session.createSelectionQuery( "from Member", Member.class ).getSingleResult();
+			org.junit.jupiter.api.Assertions.assertSame( RecordFactory.CANONICAL, loaded.id );
+		} );
+	}
+
+	@Entity(name = "Member")
+	@jakarta.persistence.Table(name = "member_with_record_id")
+	static class Member {
+		@EmbeddedId
+		RecordId id;
+	}
+
+	@Embeddable
+	@EmbeddableInstantiator(RecordFactory.class)
+	record RecordId(String code) implements Serializable {
+	}
+
+	public static class RecordFactory implements org.hibernate.metamodel.spi.EmbeddableInstantiator {
+		static final RecordId CANONICAL = new RecordId( "R" );
+
+		@Override
+		public Object instantiate(ValueAccess values) {
+			final String code = values.getValue( 0, String.class );
+			return CANONICAL.code().equals( code ) ? CANONICAL : new RecordId( code );
+		}
+
+		@Override
+		public boolean isInstance(Object object) {
+			return object instanceof RecordId;
+		}
+
+		@Override
+		public boolean isSameClass(Object object) {
+			return object.getClass() == RecordId.class;
+		}
+	}
+
 	@Entity(name = "Customer")
 	static class Customer {
 		@EmbeddedId
@@ -68,9 +113,6 @@ class EmbeddedIdInstantiatorTest {
 		String code;
 		@Transient
 		String source;
-
-		BusinessId() {
-		}
 
 		BusinessId(String code, String source) {
 			this.code = code;
