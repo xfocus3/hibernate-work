@@ -3,12 +3,14 @@ package org.hibernate.engine.internal;
 import jakarta.annotation.Nullable;
 import org.hibernate.HibernateException;
 import org.hibernate.TransientObjectException;
+import org.hibernate.action.queue.spi.QueueType;
 import org.hibernate.action.queue.spi.decompose.DecompositionContext;
 import org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer;
 import org.hibernate.engine.spi.EntityEntry;
 import org.hibernate.engine.spi.PersistenceContext;
 import org.hibernate.engine.spi.SelfDirtinessTracker;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.engine.spi.Status;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.proxy.LazyInitializer;
 import org.hibernate.type.AnyType;
@@ -96,6 +98,10 @@ public final class ForeignKeys {
 			final boolean[] nullability = persister.getPropertyNullability();
 			final var onDeleteActions = persister.getPropertyOnDeleteActions();
 			for ( int i = 0; i < types.length; i++ ) {
+				if ( isDelete && !nullability[i] && types[i] instanceof EntityType && isOrderedDeleteTarget( values[i] ) ) {
+					// The row still exists and the graph needs its foreign key to order the deletes.
+					continue;
+				}
 				values[i] = nullifyTransientReferences(
 						values[i], propertyNames[i], types[i],
 						isDelete && !nullability[i] && onDeleteActions[i] == CASCADE
@@ -169,6 +175,16 @@ public final class ForeignKeys {
 				return compositeType.replacePropertyValues( value, subvalues, session );
 			}
 			return value;
+		}
+
+		private boolean isOrderedDeleteTarget(Object value) {
+			if ( value == null || value == self || value == UNFETCHED_PROPERTY ) {
+				return false;
+			}
+			final var entry = session.getPersistenceContextInternal().getEntry( value );
+			return entry != null && entry.getStatus() == Status.DELETED && entry.isExistsInDatabase()
+					&& session.getFactory().getActionQueueFactory().getConfiguredQueueType() == QueueType.GRAPH
+					&& session.getFactory().getGraphPlanningOptions().orderByForeignKeys();
 		}
 
 		private Object nullifyEntityType(
