@@ -1,0 +1,12 @@
+diff --git a/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java b/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java
+--- a/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java
++++ b/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java
+@@ -518,7 +518,7 @@
+ 	private final JdbcParameters jdbcParameters = new JdbcParametersImpl();
+ 	private final SqmParameterMapping parameterMapping;
+ 	private final QueryParameterBindings domainParameterBindings;
+-	private final Map<SqmParameter<?>, MappingModelExpressible<?>> sqmParameterMappingModelTypes = new LinkedHashMap<>();
++	private final Map<SqmParameter<?>, MappingModelExpressible<?>> sqmParameterMappingModelTypes = new IdentityHashMap<>();
+ 	private final Map<JpaCriteriaParameter<?>, SqmJpaCriteriaParameterWrapper<?>> jpaCriteriaParamResolutions;
+ 	private final List<DomainResult<?>> domainResults;
+ 	private final EntityGraphTraversalState entityGraphTraversalState;
