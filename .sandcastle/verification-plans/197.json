@@ -1,0 +1,15 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.idclass.*",
+    "--tests",
+    "org.hibernate.orm.test.annotations.cid.*",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "Check HHH-14340 nested identifier persistence and reload, related IdClass and composite identifier mappings, and core formatting."
+}
