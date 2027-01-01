@@ -3,7 +3,6 @@ package org.hibernate.orm.test.annotations.onetoone;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapsId;
@@ -11,6 +10,7 @@ import jakarta.persistence.OneToOne;
 
 import org.hibernate.annotations.GenericGenerator;
 import org.hibernate.annotations.Parameter;
+import org.hibernate.id.ForeignGenerator;
 
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
@@ -66,8 +66,7 @@ class MapsIdMergeOwnershipTest {
 	static class InverseMapsIdChild {
 		@Id
 		@Column(name = "parent_id")
-		@GeneratedValue(generator = "InverseMapsIdGenerator")
-		@GenericGenerator(name = "InverseMapsIdGenerator", strategy = "foreign",
+		@GenericGenerator(type = ForeignGenerator.class,
 				parameters = @Parameter(name = "property", value = "parent"))
 		Long id;
 
@@ -120,8 +119,7 @@ class MapsIdMergeOwnershipTest {
 	static class InverseGeneratorChild {
 		@Id
 		@Column(name = "parent_id")
-		@GeneratedValue(generator = "InverseGeneratorGenerator")
-		@GenericGenerator(name = "InverseGeneratorGenerator", strategy = "foreign",
+		@GenericGenerator(type = ForeignGenerator.class,
 				parameters = @Parameter(name = "property", value = "parent"))
 		Long id;
 
