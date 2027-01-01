@@ -1,0 +1,15 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    ":hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.nationalized.*",
+    "--tests",
+    "org.hibernate.orm.test.inheritance.*",
+    ":hibernate-core:formatChecks",
+    "-Pdb=h2"
+  ],
+  "reason": "Check the discriminator JDBC and DDL types for explicit and implicit nationalization, integer controls and inheritance metadata."
+}
