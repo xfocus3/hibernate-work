@@ -1,6 +1,7 @@
 package org.hibernate.orm.test.mapping;
 
 import org.hibernate.MappingException;
+import org.hibernate.annotations.SecondaryRow;
 import org.hibernate.boot.MetadataSources;
 
 import org.hibernate.testing.orm.junit.JiraKey;
@@ -11,8 +12,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
-import jakarta.persistence.JoinTable;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SecondaryTable;
 
 import static jakarta.persistence.InheritanceType.TABLE_PER_CLASS;
@@ -47,8 +46,8 @@ class TablePerClassSecondaryInsertTest {
 	}
 
 	@Test
-	void associationJoinTable() {
-		buildFactory( Item.class, LinkedItem.class, Category.class );
+	void unownedSecondaryTable() {
+		buildFactory( Item.class, ExternalItem.class );
 	}
 
 	private static void buildFactory(Class<?>... entities) {
@@ -97,15 +96,10 @@ class TablePerClassSecondaryInsertTest {
 	}
 
 	@Entity
-	static class LinkedItem extends Item {
-		@ManyToOne
-		@JoinTable(name = "item_category")
-		Category category;
-	}
-
-	@Entity
-	static class Category {
-		@Id
-		long id;
+	@SecondaryTable(name = "external_info")
+	@SecondaryRow(table = "external_info", owned = false)
+	static class ExternalItem extends Item {
+		@Column(table = "external_info")
+		String detail;
 	}
 }
