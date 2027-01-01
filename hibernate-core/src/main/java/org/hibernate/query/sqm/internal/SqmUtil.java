@@ -717,6 +717,16 @@ public class SqmUtil {
 					expansionPosition++;
 				}
 			}
+			else if ( jdbcParamsBinds.size() > 1 && domainParamBinding.getExplicitTemporalPrecision() == null
+					&& hasDifferentScalarMappings( jdbcParamsBinds ) ) {
+				// The same domain value can have a different relational value at each occurrence.
+				for ( var parameters : jdbcParamsBinds ) {
+					final var parameter = parameters.get( 0 );
+					final var mapping = parameter.getExpressionType().getSingleJdbcMapping();
+					jdbcParameterBindings.addBinding( parameter, new JdbcParameterBindingImpl(
+							mapping, mapping.convertToRelationalValue( domainParamBinding.getBindValue() ) ) );
+				}
+			}
 			else {
 				final var bindingJdbcMapping = jdbcMapping( domainParamBinding );
 				final BasicValueConverter valueConverter =
@@ -763,6 +773,40 @@ public class SqmUtil {
 				}
 			}
 		}
+	}
+
+	private static boolean hasDifferentScalarMappings(List<JdbcParametersList> occurrences) {
+		JdbcMapping first = null;
+		boolean different = false;
+		for ( var parameters : occurrences ) {
+			if ( parameters.size() != 1 || parameters.get( 0 ).getEntityMapping() != null ) {
+				return false;
+			}
+			final var type = parameters.get( 0 ).getExpressionType();
+			if ( type == null || type.getJdbcTypeCount() != 1 ) {
+				return false;
+			}
+			final var mapping = type.getSingleJdbcMapping();
+			if ( first == null ) {
+				first = mapping;
+			}
+			else if ( first.getMappedJavaType().getJavaTypeClass() != mapping.getMappedJavaType().getJavaTypeClass() ) {
+				return false;
+			}
+			else if ( needsDistinctBinding( first, mapping ) ) {
+				different = true;
+			}
+		}
+		return different;
+	}
+
+	// A numbered marker can be shared only if both occurrences bind the same relational value.
+	public static boolean needsDistinctBinding(JdbcMapping first, JdbcMapping other) {
+		final var javaType = first.getMappedJavaType().getJavaTypeClass();
+		return first != other && javaType != null && javaType != Class.class && !javaType.isArray()
+				&& javaType == other.getMappedJavaType().getJavaTypeClass()
+				&& ( first.getValueConverter() != other.getValueConverter()
+						|| javaType.isEnum() && first.getJdbcType() != other.getJdbcType() );
 	}
 
 	private static <T> SqmParameter<T> checkParameter
