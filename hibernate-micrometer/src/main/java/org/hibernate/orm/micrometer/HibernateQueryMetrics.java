@@ -95,7 +95,9 @@ public class HibernateQueryMetrics implements MeterBinder {
 	class MetricsEventHandler implements PostLoadEventListener {
 
 		private final MeterRegistry meterRegistry;
-		private volatile WeakReference<PostLoadEvent> lastLoad = new WeakReference<>( null );
+		private volatile LastLoad lastLoad = new LastLoad( new WeakReference<>( null ), 0 );
+
+		private record LastLoad(WeakReference<PostLoadEvent> event, long queryCount) {}
 
 		MetricsEventHandler(MeterRegistry meterRegistry) {
 			this.meterRegistry = meterRegistry;
@@ -103,10 +105,14 @@ public class HibernateQueryMetrics implements MeterBinder {
 
 		@Override
 		public void onPostLoad(PostLoadEvent event) {
-			// A result set reuses one event for all its entities. Do not retain its session.
-			if ( !lastLoad.refersTo( event ) ) {
-				registerQueryMetric( event.getFactory().getStatistics() );
-				lastLoad = new WeakReference<>( event );
+			final var statistics = event.getFactory().getStatistics();
+			// A result set reuses the event, but another query may run between cursor rows.
+			final long queryCount = statistics.getQueryExecutionCount() + statistics.getQueryCacheHitCount();
+			final var previous = lastLoad;
+			if ( !previous.event().refersTo( event ) || previous.queryCount() != queryCount ) {
+				registerQueryMetric( statistics );
+				// The event holds the session and must not be retained by the listener.
+				lastLoad = new LastLoad( new WeakReference<>( event ), queryCount );
 			}
 		}
 
