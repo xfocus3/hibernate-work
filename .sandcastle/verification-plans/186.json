@@ -1,0 +1,15 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.mapping.TablePerClassSecondaryInsertTest",
+    "--tests",
+    "org.hibernate.orm.test.annotations.inheritance.TablePerClassColumnDuplicationCheckTest",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "Check HHH-12676 insert-only and update-only attributes, read-only and unowned secondary tables, the no-subclass control, HHH-12678 column validation and formatting."
+}
