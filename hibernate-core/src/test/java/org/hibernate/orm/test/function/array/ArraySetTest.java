@@ -50,6 +50,41 @@ public class ArraySetTest {
 	}
 
 	@Test
+	public void testFlatAdjacent(SessionFactoryScope scope) {
+		checkFlat( scope, 2, new String[] { "one", "two" }, new String[] { "one", "two", "def" } );
+	}
+
+	@Test
+	public void testFlatGap(SessionFactoryScope scope) {
+		checkFlat( scope, 4, new String[] { "one", null, null, "two" }, new String[] { "one", null, "def", "two" } );
+	}
+
+	private void checkFlat(SessionFactoryScope scope, int position, String[] empty, String[] populated) {
+		scope.inTransaction( session -> {
+			final int updated = session.createNativeMutationQuery( """
+					update EntityWithArrays set the_array = (
+					    select array_agg(case when i.idx = cast(:position as integer) then cast(:second as varchar)
+					                          when i.idx = 1 then cast(:first as varchar)
+					                          when i.idx <= cardinality(the_array) then the_array[i.idx]
+					                     end order by i.idx)
+					    from system_range(1, 1000) i(idx)
+					    where i.idx <= greatest(coalesce(cardinality(the_array), 0), 1, cast(:position as integer))
+					)
+					""" )
+					.setParameter( "position", position )
+					.setParameter( "first", "one" )
+					.setParameter( "second", "two" )
+					.executeUpdate();
+			assertEquals( 3, updated );
+		} );
+		scope.inTransaction( session -> {
+			assertArrayEquals( empty, session.find( EntityWithArrays.class, 1L ).getTheArray() );
+			assertArrayEquals( populated, session.find( EntityWithArrays.class, 2L ).getTheArray() );
+			assertArrayEquals( empty, session.find( EntityWithArrays.class, 3L ).getTheArray() );
+		} );
+	}
+
+	@Test
 	public void testNativeSingle(SessionFactoryScope scope) {
 		checkNative( scope, "the_array[1] = 'one'", null );
 	}
