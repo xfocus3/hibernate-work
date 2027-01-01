@@ -1,0 +1,352 @@
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/query/hql/RepeatedParameterMappingTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/query/hql/RepeatedParameterMappingTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/query/hql/RepeatedParameterMappingTest.java
+@@ -0,0 +1,159 @@
++package org.hibernate.orm.test.query.hql;
++
++import jakarta.persistence.AttributeConverter;
++import jakarta.persistence.Convert;
++import jakarta.persistence.Converter;
++import jakarta.persistence.Entity;
++import jakarta.persistence.Enumerated;
++import jakarta.persistence.Id;
++
++import org.hibernate.type.TrueFalseConverter;
++import org.hibernate.type.YesNoConverter;
++
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.SessionFactory;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.ValueSource;
++
++import static jakarta.persistence.EnumType.ORDINAL;
++import static jakarta.persistence.EnumType.STRING;
++import static org.assertj.core.api.Assertions.assertThat;
++
++@JiraKey("HHH-9871")
++@DomainModel(annotatedClasses = RepeatedParameterMappingTest.Item.class)
++@SessionFactory
++class RepeatedParameterMappingTest {
++	@BeforeEach
++	void prepare(SessionFactoryScope scope) {
++		scope.getSessionFactory().getSchemaManager().truncateMappedObjects();
++		scope.inTransaction( session -> {
++			session.persist( new Item( 1, "one", "two", Kind.A, Kind.B, true ) );
++			session.persist( new Item( 2, "two", "one", Kind.B, Kind.A, false ) );
++		} );
++	}
++
++	@ParameterizedTest
++	@ValueSource(strings = {
++			"converted = :v or plain = :v",
++			"plain = :v or converted = :v",
++			"lower(plain) = :v or converted = :v",
++			"converted = :v or lower(plain) = :v"
++	})
++	void convertedAndPlain(String predicate, SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			final var query = session.createSelectionQuery( "select id from ParamItem where " + predicate, Integer.class );
++			assertThat( query.setParameter( "v", "one" ).getResultList() ).containsExactlyInAnyOrder( 1, 2 );
++			assertThat( query.setParameter( "v", "two" ).getResultList() ).containsExactlyInAnyOrder( 1, 2 );
++			assertThat( query.setParameter( "v", "missing" ).getResultList() ).isEmpty();
++		} );
++	}
++
++	@Test
++	void separateParameters(SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			assertThat( session.createSelectionQuery(
++					"select id from ParamItem where converted = :a or plain = :b", Integer.class )
++					.setParameter( "a", "one" ).setParameter( "b", "one" ).getResultList() )
++					.containsExactlyInAnyOrder( 1, 2 );
++		} );
++	}
++
++	@Test
++	void positionalBooleans(SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			assertThat( session.createSelectionQuery(
++					"select id from ParamItem where activeFlag = ?1 and enabledFlag = ?1", Integer.class )
++					.setParameter( 1, true ).getResultList() ).containsExactly( 1 );
++		} );
++	}
++
++	@ParameterizedTest
++	@ValueSource(strings = { "byName = :k or byNumber = :k", "byNumber = :k or byName = :k" })
++	void mixedEnums(String predicate, SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			assertThat( session.createSelectionQuery( "select id from ParamItem where " + predicate, Integer.class )
++					.setParameter( "k", Kind.A ).getResultList() ).containsExactlyInAnyOrder( 1, 2 );
++		} );
++	}
++
++	@Test
++	void literal(SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			final var query = session.createSelectionQuery(
++					"select id from ParamItem where :v = 'any' or converted = :v", Integer.class );
++			assertThat( query.setParameter( "v", "any" ).getResultList() ).containsExactlyInAnyOrder( 1, 2 );
++			assertThat( query.setParameter( "v", "one" ).getResultList() ).containsExactly( 1 );
++		} );
++	}
++
++	@ParameterizedTest
++	@ValueSource(strings = {
++			"converted = :v or plain = :v or converted = :v",
++			"plain = :v or converted = :v or plain = :v",
++			"lower(plain) = :v or converted = :v or upper(plain) = :v"
++	})
++	void threeUses(String predicate, SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			final var query = session.createSelectionQuery( "select id from ParamItem where " + predicate, Integer.class );
++			assertThat( query.setParameter( "v", "one" ).getResultList() ).containsExactlyInAnyOrder( 1, 2 );
++			assertThat( query.setParameter( "v", "missing" ).getResultList() ).isEmpty();
++		} );
++	}
++
++	@ParameterizedTest
++	@ValueSource(strings = {
++			"'any' = :v or converted = :v",
++			"converted = :v or 'any' = :v",
++			"converted = :v or :v = 'any'",
++			":v = converted or 'any' = :v"
++	})
++	void reverseLiteral(String predicate, SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			final var query = session.createSelectionQuery( "select id from ParamItem where " + predicate, Integer.class );
++			assertThat( query.setParameter( "v", "any" ).getResultList() ).containsExactlyInAnyOrder( 1, 2 );
++			assertThat( query.setParameter( "v", "two" ).getResultList() ).containsExactly( 2 );
++		} );
++	}
++
++	enum Kind { A, B }
++
++	@Entity(name = "ParamItem")
++	static class Item {
++		@Id int id;
++		@Convert(converter = Prefix.class) String converted;
++		String plain;
++		@Enumerated(STRING) Kind byName;
++		@Enumerated(ORDINAL) Kind byNumber;
++		@Convert(converter = TrueFalseConverter.class) boolean activeFlag;
++		@Convert(converter = YesNoConverter.class) boolean enabledFlag;
++
++		Item() {
++		}
++
++		Item(int id, String converted, String plain, Kind byName, Kind byNumber, boolean flag) {
++			this.id = id;
++			this.converted = converted;
++			this.plain = plain;
++			this.byName = byName;
++			this.byNumber = byNumber;
++			activeFlag = enabledFlag = flag;
++		}
++	}
++
++	@Converter
++	public static class Prefix implements AttributeConverter<String, String> {
++		@Override
++		public String convertToDatabaseColumn(String value) {
++			return value == null ? null : "db:" + value;
++		}
++
++		@Override
++		public String convertToEntityAttribute(String value) {
++			return value == null ? null : value.substring( 3 );
++		}
++	}
++}
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/query/hql/NativeRepeatedParameterMappingTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/query/hql/NativeRepeatedParameterMappingTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/query/hql/NativeRepeatedParameterMappingTest.java
+@@ -0,0 +1,49 @@
++package org.hibernate.orm.test.query.hql;
++
++import org.hibernate.dialect.H2Dialect;
++import org.hibernate.sql.spi.ParameterMarkerStrategy;
++
++import org.hibernate.testing.orm.junit.RequiresDialect;
++import org.hibernate.testing.orm.junit.ServiceRegistry;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.junit.jupiter.api.Test;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++@RequiresDialect(H2Dialect.class)
++@ServiceRegistry(services = @ServiceRegistry.Service(
++		role = ParameterMarkerStrategy.class,
++		impl = H2Dialect.OrdinalParameterMarkerStrategy.class
++))
++class NativeRepeatedParameterMappingTest extends RepeatedParameterMappingTest {
++	@Test
++	void explicitType(SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			final var query = session.createSelectionQuery(
++					"select id from ParamItem where converted = :v or plain = :v", Integer.class );
++			assertThat( query.setParameter( "v", "one", String.class ).getResultList() )
++					.containsExactlyInAnyOrder( 1, 2 );
++		} );
++	}
++
++	@Test
++	void emptyLiteral(SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			final var query = session.createSelectionQuery(
++					"select id from ParamItem where :v = '' or converted = :v", Integer.class );
++			assertThat( query.setParameter( "v", "" ).getResultList() ).containsExactlyInAnyOrder( 1, 2 );
++			assertThat( query.setParameter( "v", "two" ).getResultList() ).containsExactly( 2 );
++		} );
++	}
++
++	@Test
++	void nullThenNonNull(SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			final var query = session.createSelectionQuery(
++					"select id from ParamItem where :v is null or converted = :v or plain = :v", Integer.class );
++			assertThat( query.setParameter( "v", null, String.class ).getResultList() ).containsExactlyInAnyOrder( 1, 2 );
++			assertThat( query.setParameter( "v", "one" ).getResultList() ).containsExactlyInAnyOrder( 1, 2 );
++			assertThat( query.setParameter( "v", "missing" ).getResultList() ).isEmpty();
++		} );
++	}
++}
+diff --git a/hibernate-core/src/main/java/org/hibernate/query/sqm/internal/SqmUtil.java b/hibernate-core/src/main/java/org/hibernate/query/sqm/internal/SqmUtil.java
+--- a/hibernate-core/src/main/java/org/hibernate/query/sqm/internal/SqmUtil.java
++++ b/hibernate-core/src/main/java/org/hibernate/query/sqm/internal/SqmUtil.java
+@@ -717,6 +717,16 @@
+ 					expansionPosition++;
+ 				}
+ 			}
++			else if ( jdbcParamsBinds.size() > 1 && domainParamBinding.getExplicitTemporalPrecision() == null
++					&& hasDifferentScalarMappings( jdbcParamsBinds ) ) {
++				// The same domain value can have a different relational value at each occurrence.
++				for ( var parameters : jdbcParamsBinds ) {
++					final var parameter = parameters.get( 0 );
++					final var mapping = parameter.getExpressionType().getSingleJdbcMapping();
++					jdbcParameterBindings.addBinding( parameter, new JdbcParameterBindingImpl(
++							mapping, mapping.convertToRelationalValue( domainParamBinding.getBindValue() ) ) );
++				}
++			}
+ 			else {
+ 				final var bindingJdbcMapping = jdbcMapping( domainParamBinding );
+ 				final BasicValueConverter valueConverter =
+@@ -764,6 +774,32 @@
+ 			}
+ 		}
+ 	}
++	private static boolean hasDifferentScalarMappings(List<JdbcParametersList> occurrences) {
++		JdbcMapping first = null;
++		boolean different = false;
++		for ( var parameters : occurrences ) {
++			if ( parameters.size() != 1 || parameters.get( 0 ).getEntityMapping() != null ) {
++				return false;
++			}
++			final var mapping = parameters.get( 0 ).getExpressionType().getSingleJdbcMapping();
++			final var javaType = mapping.getMappedJavaType().getJavaTypeClass();
++			if ( javaType == null || javaType.isArray() ) {
++				return false;
++			}
++			if ( first == null ) {
++				first = mapping;
++			}
++			else if ( javaType != first.getMappedJavaType().getJavaTypeClass() ) {
++				return false;
++			}
++			else if ( mapping.getValueConverter() != first.getValueConverter()
++					|| javaType.isEnum() && mapping.getJdbcType() != first.getJdbcType() ) {
++				different = true;
++			}
++		}
++		return different;
++	}
++
+ 
+ 	private static <T> SqmParameter<T> checkParameter
+ 			(QueryParameterImplementor<T> queryParameter, SqmParameter<?> sqmParameter) {
+diff --git a/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java b/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java
+--- a/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java
++++ b/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java
+@@ -7158,7 +7158,20 @@
+ //		else {
+ //			bindingTypeExplicit = binding.getExplicitTemporalPrecision() != null;
+ //		}
+-		final var mapping = determineValueMapping( sqmParameter, paramType, bindingTypeExplicit );
++		final var mapping = determineValueMapping( sqmParameter, paramType, bindingTypeExplicit );
++		if ( !bindingTypeExplicit && !hasOpaqueComparison( mapping )
++				&& getInferredValueMapping() instanceof BasicValuedMapping inferred
++				&& !hasOpaqueComparison( inferred ) ) {
++			final var jdbcMapping = inferred.getJdbcMapping();
++			final var javaType = jdbcMapping.getMappedJavaType().getJavaTypeClass();
++			if ( javaType != null && !javaType.isArray()
++					&& sqmParameter.getJavaTypeDescriptor() != null
++					&& javaType == sqmParameter.getJavaTypeDescriptor().getJavaTypeClass()
++					&& ( javaType.isEnum() || jdbcMapping.getValueConverter() != null
++							|| mapping instanceof BasicValuedMapping basic && basic.getJdbcMapping().getValueConverter() != null ) ) {
++				return inferred;
++			}
++		}
+ 		if ( hasOpaqueComparison( mapping ) ) {
+ 			// An opaque comparison supplies its own binder. If the parameter is shared
+ 			// with a plain column, use that column's mapping for the shared binding.
+@@ -7344,8 +7357,9 @@
+ 		final var aggregateMapping = valueMapping instanceof EmbeddableValuedModelPart embedded
+ 				? embedded.getEmbeddableTypeDescriptor().getAggregateMapping()
+ 				: null;
+-		final int parameterId = valueMapping instanceof EmbeddableValuedModelPart
+-				? embeddableParameterId( aggregateMapping == null ? valueMapping : aggregateMapping.getJdbcMapping(), jdbcParams )
++		final int parameterId = valueMapping instanceof EmbeddableValuedModelPart
++				|| valueMapping instanceof BasicValuedMapping basic && needsDistinctMarker( basic, jdbcParams )
++				? matchingParameterId( aggregateMapping == null ? valueMapping : aggregateMapping.getJdbcMapping(), jdbcParams )
+ 				: jdbcParams == null
+ 						? jdbcParameters.getJdbcParameters().size()
+ 						: castNonNull( jdbcParams.get( 0 ).get( 0 ).getParameterId() );
+@@ -7384,7 +7398,20 @@
+ 		}
+ 	}
+ 
+-	private int embeddableParameterId(JdbcMappingContainer mapping, List<List<JdbcParameter>> occurrences) {
++	private static boolean needsDistinctMarker(BasicValuedMapping basic, List<List<JdbcParameter>> occurrences) {
++		if ( occurrences == null || occurrences.get( 0 ).size() != 1 ) {
++			return false;
++		}
++		final var current = basic.getJdbcMapping();
++		final var first = occurrences.get( 0 ).get( 0 ).getExpressionType().getSingleJdbcMapping();
++		final var javaType = current.getMappedJavaType().getJavaTypeClass();
++		return current != first && javaType != null && !javaType.isArray()
++				&& javaType == first.getMappedJavaType().getJavaTypeClass()
++				&& ( current.getValueConverter() != first.getValueConverter()
++						|| javaType.isEnum() && current.getJdbcType() != first.getJdbcType() );
++	}
++
++	private int matchingParameterId(JdbcMappingContainer mapping, List<List<JdbcParameter>> occurrences) {
+ 		if ( occurrences != null ) {
+ 			for ( var occurrence : occurrences ) {
+ 				if ( occurrence.size() == mapping.getJdbcTypeCount() ) {
+@@ -8978,6 +9005,10 @@
+ 			rhs = interpretComparisonOperand( right, () -> determineRequiredMapping( left, fromClauseIndex ) );
+ 			lhs = interpretComparisonOperand( left, () -> determineComparisonMapping( rhs, right, fromClauseIndex ) );
+ 		}
++		else if ( left instanceof SqmLiteral<?> && right instanceof SqmParameter<?> ) {
++			rhs = interpretComparisonOperand( right, () -> determineRequiredMapping( left, fromClauseIndex ) );
++			lhs = interpretComparisonOperand( left, () -> determineComparisonMapping( left, rhs, right, fromClauseIndex ) );
++		}
+ 		else {
+ 			lhs = interpretComparisonOperand( left, () -> determineRequiredMapping( right, fromClauseIndex ) );
+ 			rhs = interpretComparisonOperand( right, () -> determineComparisonMapping( right, lhs, left, fromClauseIndex ) );
+@@ -9195,6 +9226,10 @@
+ 			Expression otherInterpretation,
+ 			SqmExpression<?> other,
+ 			FromClauseIndex fromClauseIndex) {
++		if ( operand instanceof SqmLiteral<?> && otherInterpretation instanceof SqmParameterInterpretation parameter
++				&& parameter.getExpressionType() instanceof BasicValuedMapping basic ) {
++			return basic;
++		}
+ 		return operand instanceof SqmParameter<?>
+ 			|| isComparedByAnyKey( operand, fromClauseIndex )
+ 			|| isComparedByAnyKey( other, fromClauseIndex )
