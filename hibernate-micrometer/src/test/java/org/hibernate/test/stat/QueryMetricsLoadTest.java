@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import static org.hibernate.cfg.StatisticsSettings.GENERATE_STATISTICS;
 import static org.hibernate.cfg.StatisticsSettings.STATS_BUILDER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Jira("https://hibernate.atlassian.net/browse/HHH-17250")
 @ServiceRegistry(settings = {
@@ -58,6 +59,14 @@ public class QueryMetricsLoadTest {
 			assertEquals( 7, rows( second, "additional" ) );
 			assertEquals( 1, scansForFirstLoad );
 			assertEquals( 2, statistics.scans );
+			scope.inTransaction( session -> {
+				try ( var cursor = session.createSelectionQuery( "from Account", Account.class ).scroll() ) {
+					assertTrue( cursor.next() );
+					statistics.queryExecuted( "between rows", 11, 1 );
+					assertTrue( cursor.next() );
+					assertEquals( 11, rows( first, "between rows" ) );
+				}
+			} );
 		}
 		finally {
 			registry.close();
