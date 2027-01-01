@@ -43,7 +43,6 @@ import org.hibernate.generator.OnExecutionGenerator;
 import org.hibernate.generator.values.GeneratedValues;
 import org.hibernate.generator.values.internal.GeneratedValuesMappingProducer;
 import org.hibernate.metamodel.mapping.AttributeMapping;
-import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.EntityVersionMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.SingularAttributeMapping;
@@ -65,6 +64,7 @@ import org.hibernate.sql.model.internal.MutationOperationGroupFactory;
 import org.hibernate.sql.spi.mutation.jdbc.JdbcMutationOperation;
 
 import static org.hibernate.engine.OptimisticLockStyle.DIRTY;
+import static org.hibernate.engine.internal.Versioning.excludedFromLocking;
 import static org.hibernate.engine.internal.Versioning.isVersionIncrementRequired;
 import static org.hibernate.generator.EventType.UPDATE;
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
@@ -1531,15 +1531,6 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 					TableMapping::getUpdateDetails
 			);
 		} );
-	}
-
-	private static boolean excludedFromLocking(@Nonnull SelectableMapping column) {
-		if ( column instanceof AttributeMapping attribute
-				&& attribute.getDeclaringType() instanceof EmbeddableMappingType ) {
-			final var metadata = attribute.getAttributeMetadata();
-			return metadata != null && !metadata.isIncludedInOptimisticLocking();
-		}
-		return false;
 	}
 
 	private static void applyAttributeLockingDetails(
