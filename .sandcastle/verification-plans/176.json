@@ -1,0 +1,18 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "oracle",
+  "setup_script": "ci/database-start.sh",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.schemavalidation.StructOrderValidationTest",
+    "--tests",
+    "org.hibernate.orm.test.mapping.embeddable.OracleStructNullTests",
+    "--tests",
+    "org.hibernate.orm.test.mapping.embeddable.StructEmbeddableTest",
+    ":hibernate-core:formatChecks",
+    "-Pdb=oracle"
+  ],
+  "reason": "Check HHH-16156 with matching and reversed Oracle object attributes, catalog order, existing STRUCT mappings, null handling and core formatting."
+}
