@@ -41,13 +41,18 @@ class StructOrderValidationTest {
 	}
 
 	@Test
-	void jdbcOrder(SessionFactoryScope scope) {
+	void catalogOrder(SessionFactoryScope scope) {
 		scope.inTransaction( session -> session.doWork( connection -> {
 			final List<String> names = new ArrayList<>();
-			try ( var rows = connection.getMetaData().getAttributes(
-					null, connection.getSchema(), "PAIR16156", "%" ) ) {
-				while ( rows.next() ) {
-					names.add( rows.getInt( "ORDINAL_POSITION" ) + ":" + rows.getString( "ATTR_NAME" ) );
+			final String sql = "select attr_no, attr_name from all_type_attrs "
+					+ "where owner = ? and type_name = ? order by attr_no";
+			try ( var statement = connection.prepareStatement( sql ) ) {
+				statement.setString( 1, connection.getSchema() );
+				statement.setString( 2, "PAIR16156" );
+				try ( var rows = statement.executeQuery() ) {
+					while ( rows.next() ) {
+						names.add( rows.getInt( 1 ) + ":" + rows.getString( 2 ) );
+					}
 				}
 			}
 			assertEquals( List.of( "1:ZETA", "2:ALPHA" ), names );
