@@ -32,6 +32,7 @@ import java.util.Set;
 
 import static org.hibernate.action.queue.internal.decompose.entity.BindPlanHelper.shouldBindJdbcValue;
 import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.hasSqlGeneratedUpdate;
+import static org.hibernate.engine.internal.Versioning.excludedFromLocking;
 import static org.hibernate.generator.EventType.UPDATE;
 
 /// @author Steve Ebersole
@@ -413,7 +414,8 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker, E
 			attribute.decompose(
 					previousState[attribute.getStateArrayPosition()],
 					(valueIndex, jdbcValue, selectableMapping) -> {
-						if ( selectableMapping.isUpdateable() && !selectableMapping.isFormula() && jdbcValue != null) {
+						if ( selectableMapping.isUpdateable() && !selectableMapping.isFormula()
+								&& jdbcValue != null && !excludedFromLocking( selectableMapping ) ) {
 							jdbcValueBindings.bindValue(
 									jdbcValue,
 									( selectableMapping.getSelectionExpression() ),
