@@ -38,9 +38,10 @@ public class QueryMetricsLoadTest {
 				session.persist( new Account( new AccountId( i ), "account" + i ) );
 			}
 		} );
-		try ( var registry = new CompositeMeterRegistry();
-				var first = new SimpleMeterRegistry();
-				var second = new SimpleMeterRegistry() ) {
+		final var registry = new CompositeMeterRegistry();
+		final var first = new SimpleMeterRegistry();
+		final var second = new SimpleMeterRegistry();
+		try {
 			registry.add( first );
 			registry.add( second );
 			HibernateQueryMetrics.monitor( registry, factory, "accounts" );
@@ -57,6 +58,11 @@ public class QueryMetricsLoadTest {
 			assertEquals( 7, rows( second, "additional" ) );
 			assertEquals( 1, scansForFirstLoad );
 			assertEquals( 2, statistics.scans );
+		}
+		finally {
+			registry.close();
+			first.close();
+			second.close();
 		}
 	}
 
