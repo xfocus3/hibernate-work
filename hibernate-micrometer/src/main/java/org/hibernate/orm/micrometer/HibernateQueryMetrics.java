@@ -17,7 +17,9 @@ import org.hibernate.event.spi.PostLoadEvent;
 import org.hibernate.event.spi.PostLoadEventListener;
 import org.hibernate.stat.QueryStatistics;
 import org.hibernate.stat.Statistics;
+import org.hibernate.stat.internal.StatisticsImpl;
 
+import java.lang.ref.WeakReference;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -94,6 +96,9 @@ public class HibernateQueryMetrics implements MeterBinder {
 	class MetricsEventHandler implements PostLoadEventListener {
 
 		private final MeterRegistry meterRegistry;
+		private volatile LastLoad lastLoad = new LastLoad( new WeakReference<>( null ), 0 );
+
+		private record LastLoad(WeakReference<PostLoadEvent> event, long version) {}
 
 		MetricsEventHandler(MeterRegistry meterRegistry) {
 			this.meterRegistry = meterRegistry;
@@ -101,7 +106,21 @@ public class HibernateQueryMetrics implements MeterBinder {
 
 		@Override
 		public void onPostLoad(PostLoadEvent event) {
-			registerQueryMetric( event.getFactory().getStatistics() );
+			final var statistics = event.getFactory().getStatistics();
+			if ( statistics instanceof StatisticsImpl impl ) {
+				// A result set reuses the event, but query keys may change between cursor rows.
+				final long version = impl.getQueryStatisticsVersion();
+				final var previous = lastLoad;
+				if ( previous.event().refersTo( event ) && previous.version() == version ) {
+					return;
+				}
+				registerQueryMetric( statistics );
+				// The event holds the session and must not be retained by the listener.
+				lastLoad = new LastLoad( new WeakReference<>( event ), version );
+			}
+			else {
+				registerQueryMetric( statistics );
+			}
 		}
 
 		void registerQueryMetric(Statistics statistics) {

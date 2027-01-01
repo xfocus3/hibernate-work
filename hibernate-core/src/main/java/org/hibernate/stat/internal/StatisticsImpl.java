@@ -109,6 +109,7 @@ public class StatisticsImpl implements StatisticsImplementor, Service {
 	 * Keyed by query string
 	 */
 	private final StatsNamedContainer<QueryStatisticsImpl> queryStatsMap;
+	private final AtomicLong queryStatisticsVersion = new AtomicLong();
 
 	/**
 	 * Keyed by region name
@@ -201,6 +202,7 @@ public class StatisticsImpl implements StatisticsImplementor, Service {
 		naturalIdQueryStatsMap.clear();
 		l2CacheStatsMap.clear();
 		queryStatsMap.clear();
+		queryStatisticsVersion.incrementAndGet();
 
 		queryPlanCacheHitCount.reset();
 		queryPlanCacheMissCount.reset();
@@ -678,12 +680,22 @@ public class StatisticsImpl implements StatisticsImplementor, Service {
 
 	@Override
 	public QueryStatisticsImpl getQueryStatistics(String queryString) {
-		return NullnessUtil.castNonNull(
-					queryStatsMap.getOrCompute(
-						queryString,
-						QueryStatisticsImpl::new
-					)
-		);
+		final var existing = queryStatsMap.get( queryString );
+		if ( existing != null ) {
+			return existing;
+		}
+		final var statistics = castNonNull( queryStatsMap.getOrCompute( queryString, QueryStatisticsImpl::new ) );
+		// Publish the change after insertion. Concurrent misses may cause an extra scan.
+		queryStatisticsVersion.incrementAndGet();
+		return statistics;
+	}
+
+	/**
+	 * Changes when a query key is added or the statistics are cleared.
+	 * This is an invalidation signal, not a count of distinct queries.
+	 */
+	public long getQueryStatisticsVersion() {
+		return queryStatisticsVersion.get();
 	}
 
 	@Override
