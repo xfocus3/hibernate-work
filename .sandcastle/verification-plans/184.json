@@ -1,0 +1,11 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    ":hibernate-community-dialects:test",
+    ":hibernate-community-dialects:formatChecks",
+    "-Pdb=h2"
+  ],
+  "reason": "Check the Ingres temporary table lifecycle, multi-table mutation and insert strategies, neighboring dialect selections and formatting. No live Ingres server."
+}
