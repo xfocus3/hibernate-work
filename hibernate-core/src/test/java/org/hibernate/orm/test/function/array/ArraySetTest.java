@@ -11,6 +11,7 @@ import org.hibernate.testing.jdbc.SharedDriverManagerTypeCacheClearingIntegrator
 import org.hibernate.testing.orm.junit.BootstrapServiceRegistry;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -46,6 +47,39 @@ public class ArraySetTest {
 	@AfterEach
 	public void cleanup(SessionFactoryScope scope) {
 		scope.getSessionFactory().getSchemaManager().truncate();
+	}
+
+	@Test
+	public void testExplicitArrayUpdate(SessionFactoryScope scope) {
+		checkArrayUpdate( scope, "e.theArray = array_set(array_set(e.theArray, 1, :first), :position, 'two'), e.theLabel = A" );
+	}
+
+	@Test
+	@JiraKey("HHH-18082")
+	public void testIndexedArrayUpdate(SessionFactoryScope scope) {
+		checkArrayUpdate( scope, "e.theArray[1] = :first, e.theLabel = A, e.theArray[:position] = 'two'" );
+	}
+
+	private void checkArrayUpdate(SessionFactoryScope scope, String assignments) {
+		scope.inTransaction( session -> {
+			final int updated = session.createMutationQuery( "update EntityWithArrays e set " + assignments )
+					.setParameter( "first", "one" )
+					.setParameter( "position", 2 )
+					.executeUpdate();
+			assertEquals( 3, updated );
+		} );
+		scope.inTransaction( session -> {
+			final var rows = session.createSelectionQuery(
+					"select e.theArray, e.theLabel from EntityWithArrays e order by e.id", Tuple.class )
+					.getResultList();
+			assertEquals( 3, rows.size() );
+			assertArrayEquals( new String[] { "one", "two" }, rows.get( 0 ).get( 0, String[].class ) );
+			assertArrayEquals( new String[] { "one", "two", "def" }, rows.get( 1 ).get( 0, String[].class ) );
+			assertArrayEquals( new String[] { "one", "two" }, rows.get( 2 ).get( 0, String[].class ) );
+			for ( var row : rows ) {
+				assertEquals( Label.A, row.get( 1 ) );
+			}
+		} );
 	}
 
 	@Test
