@@ -158,3 +158,47 @@ public class PostgreSQLDialectTestCase {
 	}
 
 }
+
+class PostgreSQLConstraintFieldsTest {
+	private final PostgreSQLDialect dialect = new PostgreSQLDialect();
+
+	@Test
+	void localizedConstraintNames() {
+		for ( String state : new String[] { "23505", "23514", "23503" } ) {
+			assertEquals( "clé_1", extract( failure( state, "nclé_1", "erreur de contrainte" ) ) );
+		}
+	}
+
+	@Test
+	void localizedColumn() {
+		assertEquals( "nom", extract( failure( "23502", "cnom", "valeur nulle" ) ) );
+	}
+
+	@Test
+	void localizedBatch() {
+		final var batch = new BatchUpdateException( "Lot en échec", "23505", new int[0] );
+		batch.setNextException( failure( "23505", "nuk_lot", "valeur en double" ) );
+		assertEquals( "uk_lot", extract( batch ) );
+	}
+
+	@Test
+	void fallbackWithoutField() {
+		assertEquals( "old_name", extract( failure( "23505", "", "violates unique constraint \"old_name\"" ) ) );
+		assertEquals( "id", extract( new SQLException( "null value in column \"id\"", "23502" ) ) );
+	}
+
+	@Test
+	void unrelatedState() {
+		org.junit.jupiter.api.Assertions.assertNull( extract( failure( "22001", "nunused", "texte trop long" ) ) );
+	}
+
+	private String extract(SQLException exception) {
+		return dialect.getViolatedConstraintNameExtractor().extractConstraintName( exception );
+	}
+
+	private static SQLException failure(String state, String field, String message) {
+		final var error = new org.postgresql.util.ServerErrorMessage(
+				"SERROR\0C" + state + "\0M" + message + "\0" + field + "\0\0" );
+		return new org.postgresql.util.PSQLException( error );
+	}
+}
