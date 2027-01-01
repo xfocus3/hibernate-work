@@ -11,13 +11,16 @@ import jakarta.persistence.OneToMany;
 
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 
+import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.testing.orm.junit.Jpa;
 import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 
+import static org.hibernate.cfg.PersistenceSettings.UNOWNED_ASSOCIATION_TRANSIENT_CHECK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -76,6 +79,40 @@ public class MergeWithTransientNonCascadedAssociationTest {
 	@Test
 	void persistentInverseElement(EntityManagerFactoryScope scope) {
 		mergeCollection( scope, true, true );
+	}
+
+	@Test
+	@Jpa(annotatedClasses = {Person.class, Address.class},
+			integrationSettings = @Setting(name = UNOWNED_ASSOCIATION_TRANSIENT_CHECK, value = "false"))
+	void nonStrictInverseElement(EntityManagerFactoryScope scope) {
+		final var person = new Person();
+		scope.inTransaction( em -> em.persist( person ) );
+		final var child = new Address();
+		child.person = person;
+		person.inverse.add( child );
+		scope.inTransaction( em -> {
+			assertFalse( em.getEntityManagerFactory().unwrap( SessionFactoryImplementor.class )
+					.getSessionFactoryOptions().isUnownedAssociationTransientCheck() );
+			em.merge( person );
+			em.flush();
+		} );
+	}
+
+	@Test
+	void removedInverseElement(EntityManagerFactoryScope scope) {
+		final var person = new Person();
+		final var child = new Address();
+		scope.inTransaction( em -> {
+			em.persist( person );
+			child.person = person;
+			em.persist( child );
+		} );
+		scope.inTransaction( em -> {
+			final var loaded = em.find( Person.class, person.id );
+			assertEquals( 1, loaded.inverse.size() );
+			em.remove( loaded.inverse.get( 0 ) );
+			em.flush();
+		} );
 	}
 
 	private void mergeCollection(EntityManagerFactoryScope scope, boolean inverse, boolean existing) {
