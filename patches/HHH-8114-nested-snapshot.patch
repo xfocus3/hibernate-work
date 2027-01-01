@@ -1,0 +1,110 @@
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/cascade/NestedSetMergeTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/cascade/NestedSetMergeTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/cascade/NestedSetMergeTest.java
+@@ -0,0 +1,105 @@
++package org.hibernate.orm.test.cascade;
++
++import java.util.HashSet;
++import java.util.Set;
++
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.ManyToOne;
++import jakarta.persistence.OneToMany;
++
++import org.hibernate.Hibernate;
++import org.hibernate.annotations.Fetch;
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.SessionFactory;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.CsvSource;
++
++import static jakarta.persistence.CascadeType.ALL;
++import static jakarta.persistence.FetchType.LAZY;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.hibernate.annotations.FetchMode.SUBSELECT;
++
++@JiraKey("HHH-8114")
++@DomainModel(annotatedClasses = { NestedSetMergeTest.Root.class, NestedSetMergeTest.Branch.class, NestedSetMergeTest.Leaf.class })
++@SessionFactory
++class NestedSetMergeTest {
++	@BeforeEach
++	void prepare(SessionFactoryScope scope) {
++		scope.getSessionFactory().getSchemaManager().truncateMappedObjects();
++		scope.inTransaction( session -> {
++			final var root = new Root();
++			root.id = 1L;
++			for ( long id = 2; id <= 3; id++ ) {
++				final var branch = new Branch();
++				branch.id = id;
++				branch.root = root;
++				root.branches.add( branch );
++			}
++			session.persist( root );
++			for ( var branch : root.branches ) {
++				for ( int i = 0; i < 2; i++ ) {
++					final var leaf = new Leaf();
++					leaf.id = 2 * branch.id + i;
++					leaf.branch = branch;
++					session.persist( leaf );
++				}
++			}
++		} );
++	}
++
++	@ParameterizedTest
++	@CsvSource({ "false,false", "true,false", "false,true", "true,true" })
++	void merge(boolean clearAgain, boolean delete, SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			final var root = session.find( Root.class, 1L );
++			root.branches.forEach( b -> Hibernate.initialize( b.leaves ) );
++			session.clear();
++			session.find( Root.class, 1L );
++			final var branch = root.branches.stream().filter( b -> b.id == 2L ).findFirst().orElseThrow();
++			final var removed = branch.leaves.stream().filter( leaf -> leaf.id == 4L ).findFirst().orElseThrow();
++			if ( delete ) {
++				session.remove( removed );
++			}
++			branch.leaves.remove( removed );
++			session.flush();
++			if ( clearAgain ) {
++				session.clear();
++			}
++			final var merged = session.merge( root );
++			assertThat( merged.branches ).hasSize( 2 );
++			session.flush();
++			session.clear();
++			assertThat( session.find( Leaf.class, 4L ) == null ).isEqualTo( delete );
++			assertThat( session.find( Leaf.class, 5L ).branch ).isSameAs( session.find( Branch.class, 2L ) );
++			assertThat( session.find( Branch.class, 3L ).leaves ).extracting( leaf -> leaf.id )
++					.containsExactlyInAnyOrder( 6L, 7L );
++		} );
++	}
++
++	@Entity(name = "SnapshotRoot")
++	static class Root {
++		@Id Long id;
++		@OneToMany(mappedBy = "root", cascade = ALL, orphanRemoval = true)
++		@Fetch(SUBSELECT)
++		Set<Branch> branches = new HashSet<>();
++	}
++
++	@Entity(name = "SnapshotBranch")
++	static class Branch {
++		@Id Long id;
++		@ManyToOne(fetch = LAZY) Root root;
++		@OneToMany(mappedBy = "branch")
++		@Fetch(SUBSELECT)
++		Set<Leaf> leaves = new HashSet<>();
++	}
++
++	@Entity(name = "SnapshotLeaf")
++	static class Leaf {
++		@Id Long id;
++		@ManyToOne(fetch = LAZY) Branch branch;
++	}
++}
