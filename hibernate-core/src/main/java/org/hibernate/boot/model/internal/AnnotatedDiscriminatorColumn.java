@@ -3,6 +3,7 @@ package org.hibernate.boot.model.internal;
 import org.hibernate.AssertionFailure;
 import org.hibernate.annotations.DiscriminatorFormula;
 import org.hibernate.boot.spi.MetadataBuildingContext;
+import org.hibernate.dialect.type.spi.NationalizationSupport;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorColumn;
@@ -83,6 +84,13 @@ public class AnnotatedDiscriminatorColumn extends AnnotatedColumn {
 			}
 		}
 		setDiscriminatorType( discriminatorType, discriminatorColumn, columnOverride, column );
+		final var dialect = context.getMetadataCollector().getDatabase().getDialect();
+		if ( discriminatorType == DiscriminatorType.STRING
+				&& discriminatorFormula == null && column.getSqlType() == null
+				&& context.getBuildingOptions().useNationalizedCharacterData()
+				&& dialect.getNationalizationSupport() == NationalizationSupport.EXPLICIT ) {
+			column.setDiscriminatorTypeName( "nstring" );
+		}
 		column.setParent( parent );
 		column.bind();
 		return column;
