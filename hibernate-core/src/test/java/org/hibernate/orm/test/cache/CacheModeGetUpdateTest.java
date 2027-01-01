@@ -12,8 +12,8 @@ import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import jakarta.persistence.Cacheable;
@@ -40,7 +40,7 @@ public class CacheModeGetUpdateTest {
 	private static final long PHONE_ID = 1L;
 	private static final long PERSON_ID = 2L;
 
-	@BeforeAll
+	@BeforeEach
 	public void setUp(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.persist( new Phone( PHONE_ID, "123" ) );
@@ -48,7 +48,7 @@ public class CacheModeGetUpdateTest {
 		} );
 	}
 
-	@AfterAll
+	@AfterEach
 	public void tearDown(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.createMutationQuery( "delete from ReadWritePhone" ).executeUpdate();
@@ -83,6 +83,9 @@ public class CacheModeGetUpdateTest {
 		statistics.clear();
 		final String cached = read( scope, 11L, CacheMode.NORMAL );
 		assertThat( statistics.getSecondLevelCacheHitCount() ).isEqualTo( 1 );
+		scope.getSessionFactory().getCache().evict( Phone.class, 11L );
+		assertThat( read( scope, 11L, CacheMode.NORMAL ) ).isEqualTo( "123" );
+		assertThat( cached ).isNotEqualTo( "456" );
 		assertThat( cached ).isEqualTo( "123" );
 	}
 
