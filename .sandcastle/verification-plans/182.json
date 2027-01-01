@@ -1,0 +1,17 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    ":hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.jpa.cascade.*",
+    "--tests",
+    "*CascadeBehaviorTest",
+    "--tests",
+    "org.hibernate.orm.test.cascade.*",
+    ":hibernate-core:formatChecks",
+    "-Pdb=h2"
+  ],
+  "reason": "Exercise flush validation of merged inverse elements, the opt-out and queued additions to unfetched collections."
+}
