@@ -5,7 +5,11 @@ import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.mutation.spi.MultiTableMutationStrategyKind;
 import org.hibernate.dialect.mutation.spi.MultiTableMutationSupport;
 import org.hibernate.dialect.sql.ast.spi.CteSupport;
+import org.hibernate.dialect.temptable.spi.TemporaryTableKind;
 import org.hibernate.orm.test.dialect.resolver.TestingDialectResolutionInfo;
+import org.hibernate.query.sqm.mutation.spi.AfterUseAction;
+import org.hibernate.query.sqm.mutation.spi.BeforeUseAction;
+import org.hibernate.testing.orm.junit.Jira;
 
 import org.junit.jupiter.api.Test;
 
@@ -26,7 +30,6 @@ public class MultiTableMutationSupportTest {
 		assertProfile( new GaussDBDialect(), CTE );
 
 		assertProfile( new InterSystemsIRISDialect(), GLOBAL_TEMPORARY_TABLE );
-		assertProfile( new IngresDialect(), GLOBAL_TEMPORARY_TABLE );
 		assertProfile( new TeradataDialect(), GLOBAL_TEMPORARY_TABLE );
 		assertProfile( new TimesTenDialect(), GLOBAL_TEMPORARY_TABLE );
 		assertProfile( new HANALegacyDialect(), GLOBAL_TEMPORARY_TABLE );
@@ -39,6 +42,21 @@ public class MultiTableMutationSupportTest {
 		assertProfile( new H2LegacyDialect(), LOCAL_TEMPORARY_TABLE );
 		assertProfile( new MySQLLegacyDialect(), LOCAL_TEMPORARY_TABLE );
 		assertProfile( new SingleStoreDialect(), LOCAL_TEMPORARY_TABLE );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-11035")
+	void ingresDeclaresTemporaryTablesInTheCurrentSession() {
+		final var dialect = new IngresDialect();
+		assertProfile( dialect, LOCAL_TEMPORARY_TABLE );
+		final var strategy = dialect.getLocalTemporaryTableStrategy();
+		assertThat( strategy.getTemporaryTableKind() ).isEqualTo( TemporaryTableKind.LOCAL );
+		assertThat( strategy.getTemporaryTableBeforeUseAction() ).isEqualTo( BeforeUseAction.CREATE );
+		assertThat( strategy.getTemporaryTableAfterUseAction() ).isEqualTo( AfterUseAction.DROP );
+		assertThat( strategy.adjustTemporaryTableName( "HT_person" ) ).isEqualTo( "session.HT_person" );
+		assertThat( strategy.getTemporaryTableCreateCommand() ).isEqualTo( "declare global temporary table" );
+		assertThat( strategy.getTemporaryTableCreateOptions() ).isEqualTo( "on commit preserve rows with norecovery" );
+		assertThat( strategy.getTemporaryTableDropCommand() ).isEqualTo( "drop table" );
 	}
 
 	@Test

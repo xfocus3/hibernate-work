@@ -46,7 +46,7 @@ import org.hibernate.dialect.sequence.spi.SequenceSupport;
 import org.hibernate.dialect.schema.spi.ColumnDefinitionRequest;
 import org.hibernate.dialect.schema.spi.ConstraintDropMode;
 import org.hibernate.dialect.schema.spi.SchemaDropSupport;
-import org.hibernate.community.dialect.temptable.internal.IngresGlobalTemporaryTableStrategy;
+import org.hibernate.community.dialect.temptable.internal.IngresLocalTemporaryTableStrategy;
 import org.hibernate.dialect.temptable.spi.TemporaryTableStrategy;
 import org.hibernate.engine.jdbc.dialect.spi.DialectResolutionInfo;
 import org.hibernate.dialect.sql.ast.spi.FetchClauseSupport;
@@ -446,12 +446,12 @@ public class IngresDialect extends Dialect implements CurrentTemporalSupport, Te
 
 	@Override
 	public MultiTableMutationSupport getMultiTableMutationSupport() {
-		return MultiTableMutationSupport.GLOBAL_TEMPORARY_TABLE;
+		return MultiTableMutationSupport.LOCAL_TEMPORARY_TABLE;
 	}
 
 	@Override
-	public TemporaryTableStrategy getGlobalTemporaryTableStrategy() {
-		return IngresGlobalTemporaryTableStrategy.INSTANCE;
+	public TemporaryTableStrategy getLocalTemporaryTableStrategy() {
+		return IngresLocalTemporaryTableStrategy.INSTANCE;
 	}
 
 	// union subclass support ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
