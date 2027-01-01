@@ -30,13 +30,57 @@ public abstract class BasicExtractor<J> implements ValueExtractor<J>, Serializab
 	private final JavaType<J> javaType;
 	private final JdbcType jdbcType;
 	private final boolean temporalPreservationGuarded;
+	private final boolean checkNullAfterExtraction;
 
 	/// Create an extractor for the paired Java and JDBC descriptors.
 	@SPI(IMPLEMENT)
 	public BasicExtractor(JavaType<J> javaType, JdbcType jdbcType) {
+		this( javaType, jdbcType, true );
+	}
+
+	private BasicExtractor(JavaType<J> javaType, JdbcType jdbcType, boolean checkNullAfterExtraction) {
+		this.checkNullAfterExtraction = checkNullAfterExtraction;
 		this.javaType = javaType;
 		this.jdbcType = jdbcType;
 		this.temporalPreservationGuarded = TemporalPreservationGuard.appliesTo( javaType );
+	}
+
+	@FunctionalInterface
+	interface IndexedGetter<S> extends Serializable {
+		Object get(S source, int index) throws SQLException;
+	}
+
+	@FunctionalInterface
+	interface NamedGetter extends Serializable {
+		Object get(CallableStatement statement, String name) throws SQLException;
+	}
+
+	// Primitive getters return zero or false for SQL NULL. Check wasNull() before
+	// calling the Java type, which might reject that value or do further JDBC work.
+	static <J> BasicExtractor<J> forPrimitive(
+			JavaType<J> javaType, JdbcType jdbcType,
+			IndexedGetter<ResultSet> resultSetGetter,
+			IndexedGetter<CallableStatement> indexedGetter,
+			NamedGetter namedGetter) {
+		return new BasicExtractor<>( javaType, jdbcType, false ) {
+			@Override
+			protected J doExtract(ResultSet rs, int index, WrapperOptions options) throws SQLException {
+				final Object value = resultSetGetter.get( rs, index );
+				return rs.wasNull() ? null : getJavaType().wrap( value, options );
+			}
+
+			@Override
+			protected J doExtract(CallableStatement statement, int index, WrapperOptions options) throws SQLException {
+				final Object value = indexedGetter.get( statement, index );
+				return statement.wasNull() ? null : getJavaType().wrap( value, options );
+			}
+
+			@Override
+			protected J doExtract(CallableStatement statement, String name, WrapperOptions options) throws SQLException {
+				final Object value = namedGetter.get( statement, name );
+				return statement.wasNull() ? null : getJavaType().wrap( value, options );
+			}
+		};
 	}
 
 	public JavaType<J> getJavaType() {
@@ -52,7 +96,7 @@ public abstract class BasicExtractor<J> implements ValueExtractor<J>, Serializab
 	public J extract(@Nonnull ResultSet rs, int paramIndex, @Nonnull WrapperOptions options)
 			throws SQLException {
 		final J value = doExtract( rs, paramIndex, options );
-		if ( value == null || rs.wasNull() ) {
+		if ( value == null || checkNullAfterExtraction && rs.wasNull() ) {
 			if ( JdbcExtractingLogging.LOGGER.isTraceEnabled() ) {
 				JdbcExtractingLogging.logNullExtracted(
 						paramIndex,
@@ -97,7 +141,7 @@ public abstract class BasicExtractor<J> implements ValueExtractor<J>, Serializab
 			TemporalPreservationGuard.rejectCallableOutput( javaType, options );
 		}
 		final J value = doExtract( statement, paramIndex, options );
-		if ( value == null || statement.wasNull() ) {
+		if ( value == null || checkNullAfterExtraction && statement.wasNull() ) {
 			if ( JdbcExtractingLogging.LOGGER.isTraceEnabled() ) {
 				JdbcExtractingLogging.LOGGER.tracef(
 						"extracted procedure output  parameter ([%s] : [%s]) - [null]",
@@ -144,7 +188,7 @@ public abstract class BasicExtractor<J> implements ValueExtractor<J>, Serializab
 			TemporalPreservationGuard.rejectCallableOutput( javaType, options );
 		}
 		final J value = doExtract( statement, paramName, options );
-		if ( value == null || statement.wasNull() ) {
+		if ( value == null || checkNullAfterExtraction && statement.wasNull() ) {
 			if ( JdbcExtractingLogging.LOGGER.isTraceEnabled() ) {
 				JdbcExtractingLogging.LOGGER.tracef(
 						"extracted named procedure output  parameter ([%s] : [%s]) - [null]",
