@@ -69,6 +69,7 @@ dependencies {
         transitive = true
     }
     testImplementation libs.jdbc.h2
+    testImplementation libs.jdbc.postgresql
     testImplementation libs.hibernateModelsJandex
 
     testRuntimeOnly libs.byteBuddy
