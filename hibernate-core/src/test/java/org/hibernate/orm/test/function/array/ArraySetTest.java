@@ -50,6 +50,38 @@ public class ArraySetTest {
 	}
 
 	@Test
+	public void testControlPlain(SessionFactoryScope scope) {
+		checkExpression( scope, "['one', 'two', 'def']", "two" );
+	}
+
+	@Test
+	public void testControlConstant(SessionFactoryScope scope) {
+		checkExpression( scope, "array_set(['abc', 'two', 'def'], 1, 'one')", "two" );
+	}
+
+	@Test
+	public void testControlColumn(SessionFactoryScope scope) {
+		checkExpression( scope, "array_set(e.theArray, 1, 'one')", null );
+	}
+
+	@Test
+	public void testControlNestedColumn(SessionFactoryScope scope) {
+		checkExpression( scope, "array_set(array_set(e.theArray, 1, 'one'), 2, 'two')", "two" );
+	}
+
+	private void checkExpression(SessionFactoryScope scope, String expression, String middle) {
+		scope.inTransaction( session -> {
+			final int updated = session.createMutationQuery(
+					"update EntityWithArrays e set e.theArray = " + expression + " where e.id = 2" )
+					.executeUpdate();
+			assertEquals( 1, updated );
+		} );
+		scope.inTransaction( session -> {
+			assertArrayEquals( new String[] { "one", middle, "def" }, session.find( EntityWithArrays.class, 2L ).getTheArray() );
+		} );
+	}
+
+	@Test
 	public void testExplicitArrayUpdate(SessionFactoryScope scope) {
 		checkArrayUpdate( scope, "e.theArray = array_set(array_set(e.theArray, 1, :first), :position, 'two'), e.theLabel = A" );
 	}
