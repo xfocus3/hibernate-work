@@ -1,0 +1,16 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "postgresql",
+  "setup_script": "ci/database-start.sh",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.dialect.PostgreSQLConstraintNameTest",
+    "--tests",
+    "org.hibernate.orm.test.dialect.PostgreSQLDialectTestCase",
+    "-Pdb=postgresql",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "Check HHH-20966 with pgJDBC, including localized constraint and column fields, chained exceptions and message fallback. Run neighboring dialect tests and formatting."
+}
