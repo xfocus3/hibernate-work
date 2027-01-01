@@ -1,0 +1,19 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.mapping.embeddable.*",
+    "--tests",
+    "org.hibernate.orm.test.cid.*",
+    "--tests",
+    "org.hibernate.orm.test.embeddable.*",
+    "--tests",
+    "*MapsId*",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "Check HHH-15070 instantiators on embedded ID types and attributes, precedence, regular embeddables, composite identifiers, MapsId mappings and formatting."
+}
