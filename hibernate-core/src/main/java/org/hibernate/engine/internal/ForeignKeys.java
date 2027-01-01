@@ -98,7 +98,8 @@ public final class ForeignKeys {
 			final boolean[] nullability = persister.getPropertyNullability();
 			final var onDeleteActions = persister.getPropertyOnDeleteActions();
 			for ( int i = 0; i < types.length; i++ ) {
-				if ( isDelete && !nullability[i] && types[i] instanceof EntityType && isOrderedDeleteTarget( values[i] ) ) {
+				if ( isDelete && !nullability[i] && onDeleteActions[i] != CASCADE
+						&& types[i] instanceof EntityType && isOrderedDeleteTarget( values[i] ) ) {
 					// The row still exists and the graph needs its foreign key to order the deletes.
 					continue;
 				}
@@ -178,10 +179,16 @@ public final class ForeignKeys {
 		}
 
 		private boolean isOrderedDeleteTarget(Object value) {
-			if ( value == null || value == self || value == UNFETCHED_PROPERTY ) {
+			final var context = session.getPersistenceContextInternal();
+			if ( value == null || value == UNFETCHED_PROPERTY || context.getCascadeLevel() == 0 ) {
 				return false;
 			}
-			final var entry = session.getPersistenceContextInternal().getEntry( value );
+			final var initializer = extractLazyInitializer( value );
+			final var target = initializer == null ? value : initializer.getImplementation( session );
+			if ( target == null || target == self ) {
+				return false;
+			}
+			final var entry = context.getEntry( target );
 			return entry != null && entry.getStatus() == Status.DELETED && entry.isExistsInDatabase()
 					&& session.getFactory().getActionQueueFactory().getConfiguredQueueType() == QueueType.GRAPH
 					&& session.getFactory().getGraphPlanningOptions().orderByForeignKeys();
