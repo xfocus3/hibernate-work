@@ -46,8 +46,13 @@ class NamedGraphPlanTest {
 		assertThat( cache.getNumberOfCachedQueryPlans() ).isEqualTo( originalPlans + 1 );
 		assertThat( cache.getNumberOfCachedHqlInterpretations() ).isEqualTo( originalHql + 1 );
 
-		final var owner = factory.findEntityGraphByName( "item.owner" );
-		final var reviewer = factory.findEntityGraphByName( "item.reviewer" );
+		final var annotated = factory.findEntityGraphByName( "item.owner" );
+		check( scope, annotated, FETCH, true, false );
+		assertThat( cache.getNumberOfCachedQueryPlans() ).isEqualTo( originalPlans + 1 );
+		factory.addNamedEntityGraph( "stable.owner", annotated );
+		factory.addNamedEntityGraph( "stable.reviewer", factory.findEntityGraphByName( "item.reviewer" ) );
+		final var owner = factory.findEntityGraphByName( "stable.owner" );
+		final var reviewer = factory.findEntityGraphByName( "stable.reviewer" );
 		assertThat( owner.isMutable() ).isFalse();
 		check( scope, owner, FETCH, true, false );
 		check( scope, owner, FETCH, true, false );
@@ -55,7 +60,7 @@ class NamedGraphPlanTest {
 		check( scope, owner, LOAD, true, false );
 		final int namedPlans = cache.getNumberOfCachedQueryPlans();
 
-		final var copy = scope.fromTransaction( session -> session.getEntityGraph( "item.owner" ) );
+		final var copy = scope.fromTransaction( session -> session.getEntityGraph( "stable.owner" ) );
 		assertThat( copy ).isNotSameAs( owner );
 		check( scope, copy, FETCH, true, false );
 		copy.addAttributeNodes( "reviewer" );
@@ -64,7 +69,13 @@ class NamedGraphPlanTest {
 		check( scope, null, null, false, false );
 		assertThat( cache.getNumberOfCachedHqlInterpretations() ).isEqualTo( originalHql + 1 );
 		assertThat( cache.getNumberOfCachedQueryPlans() ).isEqualTo( namedPlans );
+		factory.addNamedEntityGraph( "stable.owner", copy );
+		final var replaced = factory.findEntityGraphByName( "stable.owner" );
+		assertThat( replaced ).isNotSameAs( owner );
+		check( scope, replaced, FETCH, true, true );
+		check( scope, owner, FETCH, true, false );
 		assertThat( namedPlans ).isEqualTo( originalPlans + 4 );
+		assertThat( cache.getNumberOfCachedQueryPlans() ).isEqualTo( originalPlans + 5 );
 	}
 
 	private static void check(SessionFactoryScope scope, EntityGraph<?> graph, String hint,
