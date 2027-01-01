@@ -34,6 +34,7 @@ import org.hibernate.metamodel.mapping.AuxiliaryMapping;
 import org.hibernate.persister.filter.FilterAliasGenerator;
 import org.hibernate.persister.filter.internal.StaticFilterAliasGenerator;
 import org.hibernate.internal.util.collections.JoinedList;
+import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.RootClass;
@@ -116,6 +117,7 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 		super( persistentClass, cacheAccessStrategy, naturalIdRegionAccessStrategy, creationContext, stateManagementConverter );
 
 		validateGenerator();
+		validateSecondaryTables( persistentClass );
 
 		final var dialect = creationContext.getDialect();
 
@@ -224,6 +226,23 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 
 		// Union subclass has only one table, so entity-wide flag equals table flag
 		return new EntityTableDescriptor[] { builder.build( builder.isSelfReferential ) };
+	}
+
+	private static void validateSecondaryTables(PersistentClass persistentClass) {
+		// Mutations use a single physical table. A join may also represent an association table.
+		for ( var join : persistentClass.getJoins() ) {
+			if ( join.isInverse() ) {
+				continue;
+			}
+			for ( var property : join.getProperties() ) {
+				if ( property.getValue() instanceof BasicValue
+						&& ( property.isInsertable() || property.isUpdatable() ) ) {
+					throw new MappingException( "Writable attribute '" + persistentClass.getEntityName()
+							+ "." + property.getName() + "' maps to secondary table '" + join.getTable().getName()
+							+ "', which is not supported with TABLE_PER_CLASS inheritance" );
+				}
+			}
+		}
 	}
 
 	protected void validateGenerator() {

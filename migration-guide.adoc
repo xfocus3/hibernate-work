@@ -476,6 +476,13 @@ A `@Table` annotation on such a class is now rejected with an `AnnotationExcepti
 Previously the annotation was silently ignored, along with any indexes or constraints it declared.
 Indexes and constraints should instead be declared by the `@Table` annotation of each concrete subclass.
 
+[[writable-secondary-table-per-class]]
+=== Writable basic attributes on secondary tables in a `TABLE_PER_CLASS` hierarchy
+
+When building the `SessionFactory`, Hibernate now throws a `MappingException` if a basic attribute of an entity in a `TABLE_PER_CLASS` hierarchy maps to a writable column of an owned secondary table.
+Previously, Hibernate could include the secondary column in an insert into the primary table instead.
+Map the attribute to the primary table of each concrete entity, or use an inheritance strategy that supports the secondary table.
+
 [[temporal-table-per-class-history]]
 === History tables for temporal `TABLE_PER_CLASS` hierarchies
 
