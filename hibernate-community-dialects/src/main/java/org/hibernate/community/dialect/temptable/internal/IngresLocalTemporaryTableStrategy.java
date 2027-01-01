@@ -1,15 +1,16 @@
 package org.hibernate.community.dialect.temptable.internal;
 
-import org.hibernate.dialect.temptable.spi.StandardGlobalTemporaryTableStrategy;
+import org.hibernate.dialect.temptable.spi.StandardLocalTemporaryTableStrategy;
+import org.hibernate.query.sqm.mutation.spi.AfterUseAction;
 
 /**
- * Ingres specific global temporary table strategy.
+ * Ingres calls the tables global, but only the declaring session can see them.
  *
  * @author Steve Ebersole
  */
-public class IngresGlobalTemporaryTableStrategy extends StandardGlobalTemporaryTableStrategy {
+public class IngresLocalTemporaryTableStrategy extends StandardLocalTemporaryTableStrategy {
 
-	public static final IngresGlobalTemporaryTableStrategy INSTANCE = new IngresGlobalTemporaryTableStrategy();
+	public static final IngresLocalTemporaryTableStrategy INSTANCE = new IngresLocalTemporaryTableStrategy();
 
 	@Override
 	public String adjustTemporaryTableName(String desiredTableName) {
@@ -29,5 +30,10 @@ public class IngresGlobalTemporaryTableStrategy extends StandardGlobalTemporaryT
 	@Override
 	public String getTemporaryTableCreateCommand() {
 		return "declare global temporary table";
+	}
+
+	@Override
+	public AfterUseAction getTemporaryTableAfterUseAction() {
+		return AfterUseAction.DROP;
 	}
 }
