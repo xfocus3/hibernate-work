@@ -37,6 +37,19 @@ class QueuedOrphanRemovalTest {
 			"CHILD,false", "CHILD,true", "FLUSH,false", "FLUSH,true"
 	})
 	void removeWhileQueued(String step, boolean clearOwner, SessionFactoryScope scope) {
+		checkRemoval( step, clearOwner, true, scope );
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"NONE,false", "NONE,true", "PARENT,false", "PARENT,true",
+			"CHILD,false", "CHILD,true", "FLUSH,false", "FLUSH,true"
+	})
+	void cascadeOnly(String step, boolean clearOwner, SessionFactoryScope scope) {
+		checkRemoval( step, clearOwner, false, scope );
+	}
+
+	private void checkRemoval(String step, boolean clearOwner, boolean persistChild, SessionFactoryScope scope) {
 		final Long ownerId = scope.fromTransaction( session -> {
 			final var owner = new Owner();
 			session.persist( owner );
@@ -46,7 +59,9 @@ class QueuedOrphanRemovalTest {
 			assertThat( owner.details ).isEmpty();
 
 			final var removed = new Detail( owner, "removed" );
-			session.persist( removed );
+			if ( persistChild ) {
+				session.persist( removed );
+			}
 			owner.details.add( removed );
 			switch ( step ) {
 				case "NONE" -> {}
