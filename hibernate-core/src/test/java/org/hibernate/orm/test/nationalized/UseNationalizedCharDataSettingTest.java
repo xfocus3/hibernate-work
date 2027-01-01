@@ -163,6 +163,14 @@ public class UseNationalizedCharDataSettingTest {
 			assertThat( ordinary.getJdbcType().getJdbcTypeCode() ).isEqualTo( expectedType );
 			assertThat( number.getJdbcType().getJdbcTypeCode() ).isEqualTo( Types.INTEGER );
 			assertThat( text.getJdbcType().getJdbcTypeCode() ).isEqualTo( expectedType );
+			final var column = document.getDiscriminator().getColumns().get( 0 );
+			assertThat( column.getLength() ).isEqualTo( 10L );
+			if ( dialect == SQLServerDialect.class ) {
+				assertThat( column.getSqlType( metadata ) ).isEqualToIgnoringCase( enabled ? "nvarchar(10)" : "varchar(10)" );
+			}
+			else if ( dialect == OracleDialect.class ) {
+				assertThat( column.getSqlType( metadata ) ).isEqualToIgnoringCase( "nvarchar2(10)" );
+			}
 		}
 	}
 
