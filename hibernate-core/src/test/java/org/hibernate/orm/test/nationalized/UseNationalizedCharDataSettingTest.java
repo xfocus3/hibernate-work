@@ -1,6 +1,11 @@
 package org.hibernate.orm.test.nationalized;
 
+import jakarta.persistence.DiscriminatorColumn;
+import jakarta.persistence.DiscriminatorType;
+import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Inheritance;
+import jakarta.persistence.InheritanceType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -10,6 +15,9 @@ import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.Dialect;
+import org.hibernate.dialect.OracleDialect;
+import org.hibernate.dialect.PostgreSQLDialect;
+import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.dialect.type.spi.NationalizationSupport;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
@@ -112,5 +120,76 @@ public class UseNationalizedCharDataSettingTest {
 
 		String name;
 		char flag;
+	}
+
+	@Test
+	@JiraKey("HHH-10731")
+	void sqlServerDiscriminator() {
+		checkDiscriminator( SQLServerDialect.class, true, Types.NVARCHAR );
+	}
+
+	@Test
+	void oracleDiscriminator() {
+		checkDiscriminator( OracleDialect.class, true, Types.NVARCHAR );
+	}
+
+	@Test
+	void disabledNationalization() {
+		checkDiscriminator( SQLServerDialect.class, false, Types.VARCHAR );
+	}
+
+	@Test
+	void implicitNationalization() {
+		checkDiscriminator( PostgreSQLDialect.class, true, Types.VARCHAR );
+	}
+
+	private void checkDiscriminator(Class<? extends Dialect> dialect, boolean enabled, int expectedType) {
+		try ( var registry = new StandardServiceRegistryBuilder()
+				.applySetting( AvailableSettings.DIALECT, dialect )
+				.applySetting( AvailableSettings.ALLOW_METADATA_ON_BOOT, false )
+				.applySetting( AvailableSettings.USE_NATIONALIZED_CHARACTER_DATA, enabled )
+				.build() ) {
+			final var metadata = new MetadataSources( registry )
+					.addAnnotatedClass( Document.class )
+					.addAnnotatedClass( Invoice.class )
+					.addAnnotatedClass( Product.class )
+					.addAnnotatedClass( Book.class )
+					.buildMetadata();
+			final var document = metadata.getEntityBinding( Document.class.getName() );
+			final var product = metadata.getEntityBinding( Product.class.getName() );
+			final var ordinary = (BasicType<?>) document.getProperty( "title" ).getType();
+			final var number = (BasicType<?>) product.getDiscriminator().getType();
+			final var text = (BasicType<?>) document.getDiscriminator().getType();
+			assertThat( ordinary.getJdbcType().getJdbcTypeCode() ).isEqualTo( expectedType );
+			assertThat( number.getJdbcType().getJdbcTypeCode() ).isEqualTo( Types.INTEGER );
+			assertThat( text.getJdbcType().getJdbcTypeCode() ).isEqualTo( expectedType );
+		}
+	}
+
+	@Entity(name = "Document")
+	@Inheritance(strategy = InheritanceType.JOINED)
+	@DiscriminatorColumn(name = "doc_kind", length = 10)
+	static abstract class Document {
+		@Id
+		long id;
+		String title;
+	}
+
+	@Entity(name = "Invoice")
+	@DiscriminatorValue("invoice")
+	static class Invoice extends Document {
+	}
+
+	@Entity(name = "Product")
+	@Inheritance(strategy = InheritanceType.JOINED)
+	@DiscriminatorColumn(name = "product_kind", discriminatorType = DiscriminatorType.INTEGER)
+	static abstract class Product {
+		@Id
+		long id;
+	}
+
+	@Entity(name = "Book")
+	@DiscriminatorValue("1")
+	static class Book extends Product {
 	}
 }
