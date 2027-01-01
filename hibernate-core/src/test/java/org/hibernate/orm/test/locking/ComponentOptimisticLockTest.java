@@ -14,7 +14,11 @@ import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.OptimisticLock;
 import org.hibernate.annotations.OptimisticLockType;
 import org.hibernate.annotations.OptimisticLocking;
+import org.hibernate.cfg.FlushSettings;
+import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -27,8 +31,21 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @DomainModel(annotatedClasses = ComponentOptimisticLockTest.Holder.class)
 @SessionFactory(useCollectingStatementInspector = true)
+@ServiceRegistry(settings = @Setting(name = FlushSettings.FLUSH_QUEUE_TYPE, value = "legacy"))
 @Jira("https://hibernate.atlassian.net/browse/HHH-9586")
 class ComponentOptimisticLockTest {
+	@Test
+	void verifyLeafMetadata(SessionFactoryScope scope) {
+		final var holder = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( Holder.class );
+		final var details = (EmbeddableValuedModelPart) holder.findAttributeMapping( "details" );
+		final var component = details.getEmbeddableTypeDescriptor();
+		final var note = component.findAttributeMapping( "note" );
+		final var title = component.findAttributeMapping( "title" );
+		assertThat( note.getAttributeMetadata().isIncludedInOptimisticLocking() ).isFalse();
+		assertThat( title.getAttributeMetadata().isIncludedInOptimisticLocking() ).isTrue();
+		assertThat( note.getDeclaringType() ).isSameAs( component );
+	}
+
 	@BeforeEach
 	void setUp(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
