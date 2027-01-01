@@ -1,0 +1,29 @@
+diff --git a/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java b/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java
+--- a/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java
++++ b/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java
+@@ -7344,7 +7344,8 @@
+ 		final var aggregateMapping = valueMapping instanceof EmbeddableValuedModelPart embedded
+ 				? embedded.getEmbeddableTypeDescriptor().getAggregateMapping()
+ 				: null;
+-		final int parameterId = valueMapping instanceof EmbeddableValuedModelPart
++		final int parameterId = valueMapping instanceof EmbeddableValuedModelPart
++				|| valueMapping instanceof BasicValuedMapping
+ 				? embeddableParameterId( aggregateMapping == null ? valueMapping : aggregateMapping.getJdbcMapping(), jdbcParams )
+ 				: jdbcParams == null
+ 						? jdbcParameters.getJdbcParameters().size()
+diff --git a/hibernate-core/src/main/java/org/hibernate/query/sqm/internal/SqmUtil.java b/hibernate-core/src/main/java/org/hibernate/query/sqm/internal/SqmUtil.java
+--- a/hibernate-core/src/main/java/org/hibernate/query/sqm/internal/SqmUtil.java
++++ b/hibernate-core/src/main/java/org/hibernate/query/sqm/internal/SqmUtil.java
+@@ -722,9 +722,9 @@
+ 				final boolean repeated = sqmParameters.size() > 1 || jdbcParamsBinds.size() > 1;
+ 				for ( int i = 0; i < jdbcParamsBinds.size(); i++ ) {
+ 					final var jdbcParams = jdbcParamsBinds.get( i );
+-					final var mapping = repeated && domainParamBinding.getExplicitTemporalPrecision() == null
+-							? scalarMappingForOccurrence( bindingJdbcMapping, jdbcParams )
+-							: bindingJdbcMapping;
++					final var mapping = repeated && jdbcParams.size() == 1 && jdbcParams.get( 0 ).getEntityMapping() == null
++							? jdbcParams.get( 0 ).getExpressionType().getSingleJdbcMapping()
++							: bindingJdbcMapping;
+ 					if ( mapping != bindingJdbcMapping || mapping != null && mapping.getValueConverter() != null ) {
+ 						assert jdbcParams.size() == 1;
+ 						final var jdbcParameter = jdbcParams.get( 0 );
