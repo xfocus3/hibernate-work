@@ -1,0 +1,23 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.query.hql.*",
+    "--tests",
+    "org.hibernate.orm.test.query.binding.*",
+    "--tests",
+    "org.hibernate.orm.test.mapping.encrypted.*",
+    "--tests",
+    "org.hibernate.orm.test.columntransformer.*",
+    "--tests",
+    "org.hibernate.orm.test.inheritance.discriminator.*",
+    "--tests",
+    "org.hibernate.orm.test.paging.keybased.*",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "Check HHH-9871 converted scalar and enum parameters, both marker strategies, discriminator list validation, converted key paging and neighboring mappings."
+}
