@@ -1828,7 +1828,7 @@ public class EntityBinder {
 			else {
 				final String discriminatorTypeName = discriminator.getType().getName();
 				return switch ( discriminatorTypeName ) {
-					case "string" -> name; //Spec compliant
+					case "string", "nstring" -> name; //Spec compliant
 					case "integer"-> String.valueOf( name.hashCode() ); // TODO: pretty nasty, should we just deprecate/disallow this?
 					default -> throw new MappingException( "Entity '" + name + "' must explicitly specify its '@DiscriminatorValue'" );
 				};
