@@ -12,6 +12,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 
+import org.hibernate.Hibernate;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -42,6 +43,22 @@ class CascadeDeleteDependencyTest {
 	void cascadeBothCollections(SessionFactoryScope scope) {
 		persistDirectory( scope, true );
 		removeDirectory( scope, true );
+	}
+
+	@Test
+	void cascadeWithExistingProxy(SessionFactoryScope scope) {
+		persistDirectory( scope, true );
+		scope.inTransaction( session -> {
+			final var person = session.getReference( Person.class, 1L );
+			assertThat( Hibernate.isInitialized( person ) ).isFalse();
+			final var directory = session.find( Directory.class, 1L );
+			assertThat( directory.suspended.iterator().next().person ).isSameAs( person );
+			session.remove( directory );
+			session.flush();
+			session.clear();
+			assertThat( session.find( Person.class, 1L ) ).isNull();
+			assertThat( session.find( Suspension.class, 1L ) ).isNull();
+		} );
 	}
 
 	@Test
