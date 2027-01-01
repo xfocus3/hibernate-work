@@ -1,0 +1,15 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    ":hibernate-micrometer:test",
+    ":hibernate-micrometer:formatChecks",
+    ":hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.stats.*",
+    ":hibernate-core:formatChecks",
+    "-Pdb=h2"
+  ],
+  "reason": "Check repeated loads, query keys added between cursor rows, plan-cache misses, equal-count resets and core statistics behavior."
+}
