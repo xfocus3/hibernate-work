@@ -106,6 +106,44 @@ class LegacySameTypeInsertOrderingTest {
 		assertThat( warning.wasTriggered() ).isFalse();
 	}
 
+	@Test
+	void orderedChainWithInterleavedDependent(MessageKeyWatcher warning) {
+		final var root = new Object();
+		final var a = action( "Node", root, null );
+		final var b = action( "Other", new Object(), root );
+		final var c = action( "Node", new Object(), root );
+		final var items = new ArrayList<>( List.of( a, b, c ) );
+		ActionQueueLegacy.InsertActionSorter.INSTANCE.sort( items );
+		assertThat( items ).containsExactly( a, c, b );
+		assertThat( warning.wasTriggered() ).isFalse();
+	}
+
+	@Test
+	void crossGroupCycleCannotBeBatched(MessageKeyWatcher warning) {
+		final var root = new Object();
+		final var middle = new Object();
+		final var a = action( "Node", root, null );
+		final var b = action( "Other", middle, root );
+		final var c = action( "Node", new Object(), middle );
+		final var items = new ArrayList<>( List.of( a, b, c ) );
+		ActionQueueLegacy.InsertActionSorter.INSTANCE.sort( items );
+		assertThat( items ).containsExactly( a, b, c );
+		assertThat( warning.wasTriggered() ).isTrue();
+	}
+
+	@Test
+	void preserveChainAfterMovingAnotherGroupFirst(MessageKeyWatcher warning) {
+		final var target = new Object();
+		final var child = new Object();
+		final var a = action( "Node", child, target );
+		final var b = action( "Node", new Object(), child );
+		final var c = action( "Other", target, null );
+		final var items = new ArrayList<>( List.of( a, b, c ) );
+		ActionQueueLegacy.InsertActionSorter.INSTANCE.sort( items );
+		assertThat( items ).containsExactly( c, a, b );
+		assertThat( warning.wasTriggered() ).isFalse();
+	}
+
 	private static AbstractEntityInsertAction action(String name, Object instance, Object other) {
 		final var action = mock( AbstractEntityInsertAction.class );
 		final var persister = mock( EntityPersister.class );
