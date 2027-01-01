@@ -45,6 +45,14 @@ class TrackerEnhancementOrderTest {
 		assertThat( trackerCount( pool, CHILD ) ).isZero();
 	}
 
+	@Test
+	void discoveredParentUsesDifferentOptions() throws Exception {
+		final var pool = transform( EnhancementOptions.of( true, false, false ),
+				EnhancementOptions.of( false, true, false ), CHILD, PARENT );
+		assertThat( trackerCount( pool, PARENT ) ).isZero();
+		assertThat( trackerCount( pool, CHILD ) ).isOne();
+	}
+
 	private static void assertSingleTracker(TypePool pool) {
 		assertThat( trackerCount( pool, PARENT ) ).as( "parent" ).isOne();
 		assertThat( trackerCount( pool, CHILD ) ).as( "child" ).isZero();
@@ -60,6 +68,11 @@ class TrackerEnhancementOrderTest {
 	}
 
 	private static TypePool transform(EnhancementOptions options, Class<?>... classes) throws Exception {
+		return transform( options, options, classes );
+	}
+
+	private static TypePool transform(EnhancementOptions options, EnhancementOptions parentOptions, Class<?>... classes)
+			throws Exception {
 		final ClassLoader loader = TrackerEnhancementOrderTest.class.getClassLoader();
 		final var provider = BytecodeProviderInitiator.buildDefaultBytecodeProvider();
 		final var session = provider.createEnhancementSession(
@@ -73,7 +86,10 @@ class TrackerEnhancementOrderTest {
 				enhancer.discoverTypes( type.getName(), bytes );
 			}
 			for ( var entry : source.entrySet() ) {
-				final byte[] enhanced = enhancer.enhance( entry.getKey(), entry.getValue() );
+				final var selected = parentOptions != options && entry.getKey().equals( PARENT.getName() )
+						? session.createEnhancer( parentOptions )
+						: enhancer;
+				final byte[] enhanced = selected.enhance( entry.getKey(), entry.getValue() );
 				assertThat( enhanced ).as( entry.getKey() ).isNotNull();
 				entry.setValue( enhanced );
 			}
