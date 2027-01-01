@@ -1,0 +1,17 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.locking.ComponentOptimisticLockTest",
+    "--tests",
+    "org.hibernate.orm.test.locking.OptimisticLockTypeDirtyTest",
+    "--tests",
+    "org.hibernate.orm.test.locking.OptimisticLockTypeAllTest",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "Check HHH-9586 embeddable exclusions, protected sibling conflicts, SQL restrictions and parameter bindings, neighboring DIRTY and ALL tests and formatting."
+}
