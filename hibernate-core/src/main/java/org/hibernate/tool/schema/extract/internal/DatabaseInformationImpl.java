@@ -2,6 +2,7 @@ package org.hibernate.tool.schema.extract.internal;
 
 import java.sql.SQLException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import jakarta.annotation.Nonnull;
@@ -113,6 +114,15 @@ public class DatabaseInformationImpl
 				context.catalogWithDefault( tableName.getCatalogName() ),
 				context.schemaWithDefault( tableName.getSchemaName() ),
 				tableName.getTableName()
+		);
+	}
+
+	@Override
+	public @Nullable List<String> getStructAttributeNames(@Nonnull QualifiedTableName typeName) {
+		return extractor.getStructAttributeNames(
+				context.catalogWithDefault( typeName.getCatalogName() ),
+				context.schemaWithDefault( typeName.getSchemaName() ),
+				typeName.getTableName()
 		);
 	}
 
