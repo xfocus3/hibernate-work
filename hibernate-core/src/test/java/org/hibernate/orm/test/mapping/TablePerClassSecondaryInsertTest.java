@@ -1,5 +1,7 @@
 package org.hibernate.orm.test.mapping;
 
+import org.hibernate.exception.SQLGrammarException;
+
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -29,20 +31,29 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class TablePerClassSecondaryInsertTest {
 	@Test
 	void rootInsert(SessionFactoryScope scope) {
-		insertDocument( scope, new Document(), 1L );
+		insertDocument( scope, new Document(), 1L, "base_document" );
 	}
 
 	@Test
 	void subtypeInsert(SessionFactoryScope scope) {
-		insertDocument( scope, new Book(), 2L );
+		insertDocument( scope, new Book(), 2L, "book_document" );
 	}
 
-	private void insertDocument(SessionFactoryScope scope, Document document, long id) {
+	private void insertDocument(SessionFactoryScope scope, Document document, long id, String primaryTable) {
 		document.id = id;
 		document.detail = "detail";
 		scope.inTransaction( session -> {
 			session.persist( document );
-			session.flush();
+			try {
+				session.flush();
+			}
+			catch (SQLGrammarException failure) {
+				final String sql = failure.getSQL();
+				if ( sql != null && sql.contains( "insert into " + primaryTable ) ) {
+					assertThat( sql ).doesNotContain( "info_text" );
+				}
+				throw failure;
+			}
 			assertThat( session.createNativeQuery(
 					"select info_text from document_info where document_id = :id", String.class )
 					.setParameter( "id", id ).getSingleResult() ).isEqualTo( "detail" );
