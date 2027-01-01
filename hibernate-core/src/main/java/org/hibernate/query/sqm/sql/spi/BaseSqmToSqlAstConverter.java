@@ -476,6 +476,7 @@ import static org.hibernate.query.sqm.internal.SqmMappingModelHelper.resolveMapp
 import static org.hibernate.query.sqm.internal.SqmUtil.canUseForeignKey;
 import static org.hibernate.query.sqm.internal.SqmUtil.hasRestrictedTarget;
 import static org.hibernate.query.sqm.internal.SqmUtil.isFkOptimizationAllowed;
+import static org.hibernate.query.sqm.internal.SqmUtil.needsDistinctBinding;
 import static org.hibernate.query.sqm.sql.internal.CollectionFetchPaginationQueryTransformer.canNumberQueryRows;
 import static org.hibernate.query.sqm.sql.spi.AggregateColumnAssignmentHandler.forEntityDescriptor;
 import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.hasFetchedPluralReachable;
@@ -7159,6 +7160,21 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 //			bindingTypeExplicit = binding.getExplicitTemporalPrecision() != null;
 //		}
 		final var mapping = determineValueMapping( sqmParameter, paramType, bindingTypeExplicit );
+		// An HQL parameter may occur against both a converted and a plain expression.
+		if ( !bindingTypeExplicit && !hasOpaqueComparison( mapping )
+				&& ( sqmParameter instanceof SqmNamedParameter<?> || sqmParameter instanceof SqmPositionalParameter<?> )
+				&& getInferredValueMapping() instanceof BasicValuedMapping inferred
+				&& !hasOpaqueComparison( inferred ) ) {
+			final var jdbcMapping = inferred.getJdbcMapping();
+			final var javaType = jdbcMapping.getMappedJavaType().getJavaTypeClass();
+			if ( javaType != null && javaType != Class.class && !javaType.isArray()
+					&& sqmParameter.getJavaTypeDescriptor() != null
+					&& javaType == sqmParameter.getJavaTypeDescriptor().getJavaTypeClass()
+					&& ( javaType.isEnum() || jdbcMapping.getValueConverter() != null
+							|| mapping instanceof BasicValuedMapping basic && basic.getJdbcMapping().getValueConverter() != null ) ) {
+				return inferred;
+			}
+		}
 		if ( hasOpaqueComparison( mapping ) ) {
 			// An opaque comparison supplies its own binder. If the parameter is shared
 			// with a plain column, use that column's mapping for the shared binding.
@@ -7345,7 +7361,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				? embedded.getEmbeddableTypeDescriptor().getAggregateMapping()
 				: null;
 		final int parameterId = valueMapping instanceof EmbeddableValuedModelPart
-				? embeddableParameterId( aggregateMapping == null ? valueMapping : aggregateMapping.getJdbcMapping(), jdbcParams )
+				|| valueMapping instanceof BasicValuedMapping basic && needsDistinctMarker( basic, jdbcParams )
+				? matchingParameterId( aggregateMapping == null ? valueMapping : aggregateMapping.getJdbcMapping(), jdbcParams )
 				: jdbcParams == null
 						? jdbcParameters.getJdbcParameters().size()
 						: castNonNull( jdbcParams.get( 0 ).get( 0 ).getParameterId() );
@@ -7384,7 +7401,16 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 	}
 
-	private int embeddableParameterId(JdbcMappingContainer mapping, List<List<JdbcParameter>> occurrences) {
+	private static boolean needsDistinctMarker(BasicValuedMapping basic, List<List<JdbcParameter>> occurrences) {
+		if ( occurrences == null || occurrences.get( 0 ).size() != 1 ) {
+			return false;
+		}
+		final var first = occurrences.get( 0 ).get( 0 ).getExpressionType();
+		return first != null && first.getJdbcTypeCount() == 1
+				&& needsDistinctBinding( first.getSingleJdbcMapping(), basic.getJdbcMapping() );
+	}
+
+	private int matchingParameterId(JdbcMappingContainer mapping, List<List<JdbcParameter>> occurrences) {
 		if ( occurrences != null ) {
 			for ( var occurrence : occurrences ) {
 				if ( occurrence.size() == mapping.getJdbcTypeCount() ) {
@@ -8978,6 +9004,11 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			rhs = interpretComparisonOperand( right, () -> determineRequiredMapping( left, fromClauseIndex ) );
 			lhs = interpretComparisonOperand( left, () -> determineComparisonMapping( rhs, right, fromClauseIndex ) );
 		}
+		else if ( left instanceof SqmLiteral<?> && right instanceof SqmParameter<?> ) {
+			// Infer the literal from the rendered parameter, just as when the operands are reversed.
+			rhs = interpretComparisonOperand( right, () -> determineRequiredMapping( left, fromClauseIndex ) );
+			lhs = interpretComparisonOperand( left, () -> determineComparisonMapping( left, rhs, right, fromClauseIndex ) );
+		}
 		else {
 			lhs = interpretComparisonOperand( left, () -> determineRequiredMapping( right, fromClauseIndex ) );
 			rhs = interpretComparisonOperand( right, () -> determineComparisonMapping( right, lhs, left, fromClauseIndex ) );
@@ -9195,6 +9226,10 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			Expression otherInterpretation,
 			SqmExpression<?> other,
 			FromClauseIndex fromClauseIndex) {
+		if ( operand instanceof SqmLiteral<?> && otherInterpretation instanceof SqmParameterInterpretation parameter
+				&& parameter.getExpressionType() instanceof BasicValuedMapping basic ) {
+			return basic;
+		}
 		return operand instanceof SqmParameter<?>
 			|| isComparedByAnyKey( operand, fromClauseIndex )
 			|| isComparedByAnyKey( other, fromClauseIndex )
