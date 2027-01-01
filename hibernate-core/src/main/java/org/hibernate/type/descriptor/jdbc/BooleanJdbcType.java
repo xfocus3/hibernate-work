@@ -113,21 +113,7 @@ public class BooleanJdbcType implements AdjustableJdbcType {
 	}
 
 	public <X> ValueExtractor<X> getExtractor(final JavaType<X> javaType) {
-		return new BasicExtractor<>( javaType, this ) {
-			@Override
-			protected X doExtract(ResultSet rs, int paramIndex, WrapperOptions options) throws SQLException {
-				return javaType.wrap( rs.getBoolean( paramIndex ), options );
-			}
-
-			@Override
-			protected X doExtract(CallableStatement statement, int index, WrapperOptions options) throws SQLException {
-				return javaType.wrap( statement.getBoolean( index ), options );
-			}
-
-			@Override
-			protected X doExtract(CallableStatement statement, String name, WrapperOptions options) throws SQLException {
-				return javaType.wrap( statement.getBoolean( name ), options );
-			}
-		};
+		return BasicExtractor.forPrimitive( javaType, this,
+				ResultSet::getBoolean, CallableStatement::getBoolean, CallableStatement::getBoolean );
 	}
 }
