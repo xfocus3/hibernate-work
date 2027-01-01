@@ -142,11 +142,11 @@ public class NestedIdClassTest {
 	public static class AssetAssetTypeAttribute {
 
 		@Id
-		@Column(name = "tenant_id", insertable = false, updatable = false)
+		@Column(name = "tenant_id")
 		private Long tenantId;
 
 		@Id
-		@Column(name = "asset_id", insertable = false, updatable = false)
+		@Column(name = "asset_id")
 		private Long assetId;
 
 		@Id
@@ -155,8 +155,8 @@ public class NestedIdClassTest {
 
 		@ManyToOne(fetch = FetchType.LAZY)
 		@JoinColumns({
-				@JoinColumn(name = "asset_id", referencedColumnName = "id"),
-				@JoinColumn(name = "tenant_id", referencedColumnName = "tenant_id"),
+				@JoinColumn(name = "asset_id", referencedColumnName = "id", insertable = false, updatable = false),
+				@JoinColumn(name = "tenant_id", referencedColumnName = "tenant_id", insertable = false, updatable = false),
 		})
 		private Asset asset;
 
