@@ -51,21 +51,7 @@ public class TinyIntAsSmallIntJdbcType extends TinyIntJdbcType {
 
 	@Override
 	public <X> ValueExtractor<X> getExtractor(final JavaType<X> javaType) {
-		return new BasicExtractor<>( javaType, this ) {
-			@Override
-			protected X doExtract(ResultSet rs, int paramIndex, WrapperOptions options) throws SQLException {
-				return javaType.wrap( rs.getShort( paramIndex ), options );
-			}
-
-			@Override
-			protected X doExtract(CallableStatement statement, int index, WrapperOptions options) throws SQLException {
-				return javaType.wrap( statement.getShort( index ), options );
-			}
-
-			@Override
-			protected X doExtract(CallableStatement statement, String name, WrapperOptions options) throws SQLException {
-				return javaType.wrap( statement.getShort( name ), options );
-			}
-		};
+		return BasicExtractor.forPrimitive( javaType, this,
+				ResultSet::getShort, CallableStatement::getShort, CallableStatement::getShort );
 	}
 }
