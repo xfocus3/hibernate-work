@@ -43,6 +43,22 @@ class MergeElementCollectionCallbackTest {
 		checkCallback( scope, Map.of( "language", "fr" ), false );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-11414")
+	void keepCallbackChange(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var source = new Document();
+			source.id = 2L;
+			source.addDefault = true;
+			final var managed = session.merge( source );
+			assertThat( source.attributes ).isEmpty();
+			assertThat( managed.attributes ).containsEntry( "language", "en" );
+			session.flush();
+			session.clear();
+			assertThat( session.find( Document.class, 2L ).attributes ).containsEntry( "language", "en" );
+		} );
+	}
+
 	private void checkCallback(SessionFactoryScope scope, Map<String, String> expected, boolean merge) {
 		scope.inTransaction( session -> {
 			final var source = new Document();
@@ -72,6 +88,7 @@ class MergeElementCollectionCallbackTest {
 	public static class Document {
 		@Id
 		Long id;
+		boolean addDefault;
 		@ElementCollection
 		Map<String, String> attributes = new HashMap<>();
 		@Transient
@@ -82,6 +99,9 @@ class MergeElementCollectionCallbackTest {
 		@PrePersist
 		public void beforeInsert(Document document) {
 			document.atCallback = new HashMap<>( document.attributes );
+			if ( document.addDefault ) {
+				document.attributes.putIfAbsent( "language", "en" );
+			}
 		}
 	}
 }
