@@ -1,0 +1,25 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.jpa.cascade.*",
+    "--tests",
+    "org.hibernate.orm.test.deletetransient.*",
+    "--tests",
+    "org.hibernate.orm.test.deleteunloaded.*",
+    "--tests",
+    "org.hibernate.orm.test.deletedetached.*",
+    "--tests",
+    "org.hibernate.orm.test.ondelete.*",
+    "--tests",
+    "org.hibernate.orm.test.ondeletecascade.*",
+    "--tests",
+    "org.hibernate.orm.test.ops.*",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "Check HHH-4134 cascading sibling deletes with and without a proxy, explicit parent-first removal, database cascades, neighboring delete cases and formatting."
+}
