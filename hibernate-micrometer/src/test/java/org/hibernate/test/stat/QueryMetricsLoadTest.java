@@ -65,6 +65,17 @@ public class QueryMetricsLoadTest {
 					statistics.queryExecuted( "between rows", 11, 1 );
 					assertTrue( cursor.next() );
 					assertEquals( 11, rows( first, "between rows" ) );
+
+					// Clearing and refilling the statistics may leave the execution count unchanged.
+					final long count = statistics.getQueryExecutionCount() + statistics.getQueryCacheHitCount();
+					statistics.clear();
+					for ( long i = 1; i < count; i++ ) {
+						statistics.queryExecuted( "refill", 1, 1 );
+					}
+					statistics.queryExecuted( "after clear", 13, 1 );
+					assertEquals( count, statistics.getQueryExecutionCount() + statistics.getQueryCacheHitCount() );
+					assertTrue( cursor.next() );
+					assertEquals( 13, rows( first, "after clear" ) );
 				}
 			} );
 		}
