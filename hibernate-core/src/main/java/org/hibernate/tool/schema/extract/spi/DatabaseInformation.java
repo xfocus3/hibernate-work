@@ -1,5 +1,7 @@
 package org.hibernate.tool.schema.extract.spi;
 
+import java.util.List;
+
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.Incubating;
@@ -17,6 +19,11 @@ import org.hibernate.boot.model.relational.QualifiedTableName;
  */
 @Incubating(since = "5.1")
 public interface DatabaseInformation {
+	/// Physical attribute names in ordinal order, or null if not supported.
+	default @Nullable List<String> getStructAttributeNames(@Nonnull QualifiedTableName typeName) {
+		return null;
+	}
+
 	/**
 	 * Check to see if the given schema already exists.
 	 *
