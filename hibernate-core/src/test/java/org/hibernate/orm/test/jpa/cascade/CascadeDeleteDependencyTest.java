@@ -41,20 +41,24 @@ class CascadeDeleteDependencyTest {
 	@Test
 	void cascadeBothCollections(SessionFactoryScope scope) {
 		persistDirectory( scope, true );
-		removeDirectory( scope );
+		removeDirectory( scope, true );
 	}
 
 	@Test
 	void noDependentRow(SessionFactoryScope scope) {
 		persistDirectory( scope, false );
-		removeDirectory( scope );
+		removeDirectory( scope, false );
 	}
 
 	@Test
 	void removeDependentFirst(SessionFactoryScope scope) {
 		persistDirectory( scope, true );
-		scope.inTransaction( session -> session.remove( session.find( Suspension.class, 1L ) ) );
-		removeDirectory( scope );
+		scope.inTransaction( session -> {
+			final var suspension = session.find( Suspension.class, 1L );
+			suspension.directory.suspended.remove( suspension );
+			session.remove( suspension );
+		} );
+		removeDirectory( scope, false );
 	}
 
 	private void persistDirectory(SessionFactoryScope scope, boolean withSuspension) {
@@ -76,10 +80,14 @@ class CascadeDeleteDependencyTest {
 		} );
 	}
 
-	private void removeDirectory(SessionFactoryScope scope) {
+	private void removeDirectory(SessionFactoryScope scope, boolean withSuspension) {
 		scope.inTransaction( session -> {
 			final var directory = session.find( Directory.class, 1L );
 			assertThat( directory.people ).hasSize( 1 );
+			assertThat( directory.suspended ).hasSize( withSuspension ? 1 : 0 );
+			if ( withSuspension ) {
+				assertThat( directory.suspended.iterator().next().person ).isSameAs( directory.people.iterator().next() );
+			}
 			session.remove( directory );
 			session.flush();
 			session.clear();
