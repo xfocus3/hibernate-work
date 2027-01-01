@@ -1,5 +1,7 @@
 package org.hibernate.tool.schema.extract.spi;
 
+import java.util.List;
+
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.Incubating;
@@ -23,6 +25,12 @@ import static org.hibernate.SPI.Role.USE;
 @Incubating(since = "5.1")
 @SPI({ USE, IMPLEMENT, SUPPLY })
 public interface InformationExtractor {
+
+	/// Physical attribute names in ordinal order, or null if not supported.
+	default @Nullable List<String> getStructAttributeNames(
+			@Nullable Identifier catalog, @Nullable Identifier schema, @Nonnull Identifier typeName) {
+		return null;
+	}
 
 	/**
 	 * Does the given catalog exist yet?
