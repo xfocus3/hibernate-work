@@ -173,7 +173,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.TimeZone;
 
-import static java.lang.Integer.parseInt;
 import static org.hibernate.SPI.Role.IMPLEMENT;
 import static org.hibernate.SPI.Role.SUPPLY;
 import static org.hibernate.SPI.Role.USE;
@@ -1196,16 +1195,33 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 	private static final ViolatedConstraintNameExtractor EXTRACTOR =
 			new TemplatedViolatedConstraintNameExtractor( sqle -> {
 				final String sqlState = extractSqlState( sqle );
-				return sqlState == null ? null : switch ( parseInt( sqlState ) ) {
-					case 23505, 23514, 23503 ->
-						// UNIQUE, CHECK, OR FOREIGN KEY VIOLATION
-							extractUsingTemplate( "constraint \"", "\"", sqle.getMessage() );
-					case 23502 ->
-						// NOT NULL VIOLATION
-							extractUsingTemplate( "column \"", "\"", sqle.getMessage() );
+				return sqlState == null ? null : switch ( sqlState ) {
+					case "23505", "23514", "23503" -> extractName( sqle, false );
+					case "23502" -> extractName( sqle, true );
 					default -> null;
 				};
 			} );
+
+	private static @Nullable String extractName(SQLException exception, boolean column) {
+		// Use pgJDBC's language-independent fields without requiring the driver on the dialect's class path.
+		final var type = exception.getClass();
+		if ( "org.postgresql.util.PSQLException".equals( type.getName() ) ) {
+			try {
+				final var error = type.getMethod( "getServerErrorMessage" ).invoke( exception );
+				if ( error != null ) {
+					final var getter = error.getClass().getMethod( column ? "getColumn" : "getConstraint" );
+					if ( getter.invoke( error ) instanceof String name && !name.isEmpty() ) {
+						return name;
+					}
+				}
+			}
+			catch (ReflectiveOperationException ignored) {
+				// Fall back to the message for drivers without these accessors.
+			}
+		}
+		final String message = exception.getMessage();
+		return message == null ? null : extractUsingTemplate( column ? "column \"" : "constraint \"", "\"", message );
+	}
 
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
