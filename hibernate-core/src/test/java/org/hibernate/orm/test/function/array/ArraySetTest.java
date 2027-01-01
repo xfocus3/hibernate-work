@@ -55,6 +55,26 @@ public class ArraySetTest {
 	}
 
 	@Test
+	public void testLiteralArrayUpdate(SessionFactoryScope scope) {
+		checkArrayUpdate( scope, "e.theArray = array_set(array_set(e.theArray, 1, 'one'), 2, 'two'), e.theLabel = A" );
+	}
+
+	@Test
+	public void testSingleArrayUpdate(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final int updated = session.createMutationQuery(
+					"update EntityWithArrays e set e.theArray = array_set(e.theArray, :position, :first), e.theLabel = A" )
+					.setParameter( "first", "one" )
+					.setParameter( "position", 1 )
+					.executeUpdate();
+			assertEquals( 3, updated );
+		} );
+		scope.inTransaction( session -> {
+			assertArrayEquals( new String[] { "one", null, "def" }, session.find( EntityWithArrays.class, 2L ).getTheArray() );
+		} );
+	}
+
+	@Test
 	@JiraKey("HHH-18082")
 	public void testIndexedArrayUpdate(SessionFactoryScope scope) {
 		checkArrayUpdate( scope, "e.theArray[1] = :first, e.theLabel = A, e.theArray[:position] = 'two'" );
@@ -62,10 +82,12 @@ public class ArraySetTest {
 
 	private void checkArrayUpdate(SessionFactoryScope scope, String assignments) {
 		scope.inTransaction( session -> {
-			final int updated = session.createMutationQuery( "update EntityWithArrays e set " + assignments )
-					.setParameter( "first", "one" )
-					.setParameter( "position", 2 )
-					.executeUpdate();
+			final var query = session.createMutationQuery( "update EntityWithArrays e set " + assignments );
+			if ( assignments.contains( ":first" ) ) {
+				query.setParameter( "first", "one" );
+				query.setParameter( "position", 2 );
+			}
+			final int updated = query.executeUpdate();
 			assertEquals( 3, updated );
 		} );
 		scope.inTransaction( session -> {
