@@ -47,8 +47,8 @@ public class NestedIdClassTest {
 					asset.setId(1L);
 					asset.setTenantId(2L);
 					AssetTypeAttribute assetTypeAttribute = new AssetTypeAttribute();
-					assetTypeAttribute.setId(3L);
 					assetTypeAttribute.setName("TestAttribute");
+					session.persist( assetTypeAttribute );
 
 					AssetAssetTypeAttribute assetAssetTypeAttribute = new AssetAssetTypeAttribute();
 
@@ -142,11 +142,11 @@ public class NestedIdClassTest {
 	public static class AssetAssetTypeAttribute {
 
 		@Id
-		@Column(name = "tenant_id")
+		@Column(name = "tenant_id", insertable = false, updatable = false)
 		private Long tenantId;
 
 		@Id
-		@Column(name = "asset_id")
+		@Column(name = "asset_id", insertable = false, updatable = false)
 		private Long assetId;
 
 		@Id
@@ -155,8 +155,8 @@ public class NestedIdClassTest {
 
 		@ManyToOne(fetch = FetchType.LAZY)
 		@JoinColumns({
-				@JoinColumn(name = "asset_id", referencedColumnName = "id", insertable = false, updatable = false),
-				@JoinColumn(name = "tenant_id", referencedColumnName = "tenant_id", insertable = false, updatable = false),
+				@JoinColumn(name = "asset_id", referencedColumnName = "id"),
+				@JoinColumn(name = "tenant_id", referencedColumnName = "tenant_id"),
 		})
 		private Asset asset;
 
