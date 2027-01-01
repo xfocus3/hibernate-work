@@ -1,0 +1,172 @@
+diff --git a/hibernate-core/src/main/java/org/hibernate/tool/schema/extract/spi/InformationExtractor.java b/hibernate-core/src/main/java/org/hibernate/tool/schema/extract/spi/InformationExtractor.java
+--- a/hibernate-core/src/main/java/org/hibernate/tool/schema/extract/spi/InformationExtractor.java
++++ b/hibernate-core/src/main/java/org/hibernate/tool/schema/extract/spi/InformationExtractor.java
+@@ -1,5 +1,7 @@
+ package org.hibernate.tool.schema.extract.spi;
+ 
++import java.util.List;
++
+ import jakarta.annotation.Nonnull;
+ import jakarta.annotation.Nullable;
+ import org.hibernate.Incubating;
+@@ -24,6 +26,12 @@
+ @SPI({ USE, IMPLEMENT, SUPPLY })
+ public interface InformationExtractor {
+ 
++	/// Physical attribute names in ordinal order, or null if not supported.
++	default @Nullable List<String> getStructAttributeNames(
++			@Nullable Identifier catalog, @Nullable Identifier schema, @Nonnull Identifier typeName) {
++		return null;
++	}
++
+ 	/**
+ 	 * Does the given catalog exist yet?
+ 	 *
+diff --git a/hibernate-core/src/main/java/org/hibernate/tool/schema/extract/spi/DatabaseInformation.java b/hibernate-core/src/main/java/org/hibernate/tool/schema/extract/spi/DatabaseInformation.java
+--- a/hibernate-core/src/main/java/org/hibernate/tool/schema/extract/spi/DatabaseInformation.java
++++ b/hibernate-core/src/main/java/org/hibernate/tool/schema/extract/spi/DatabaseInformation.java
+@@ -1,5 +1,7 @@
+ package org.hibernate.tool.schema.extract.spi;
+ 
++import java.util.List;
++
+ import jakarta.annotation.Nonnull;
+ import jakarta.annotation.Nullable;
+ import org.hibernate.Incubating;
+@@ -17,6 +19,11 @@
+  */
+ @Incubating(since = "5.1")
+ public interface DatabaseInformation {
++	/// Physical attribute names in ordinal order, or null if not supported.
++	default @Nullable List<String> getStructAttributeNames(@Nonnull QualifiedTableName typeName) {
++		return null;
++	}
++
+ 	/**
+ 	 * Check to see if the given schema already exists.
+ 	 *
+diff --git a/hibernate-core/src/main/java/org/hibernate/tool/schema/extract/internal/DatabaseInformationImpl.java b/hibernate-core/src/main/java/org/hibernate/tool/schema/extract/internal/DatabaseInformationImpl.java
+--- a/hibernate-core/src/main/java/org/hibernate/tool/schema/extract/internal/DatabaseInformationImpl.java
++++ b/hibernate-core/src/main/java/org/hibernate/tool/schema/extract/internal/DatabaseInformationImpl.java
+@@ -2,6 +2,7 @@
+ 
+ import java.sql.SQLException;
+ import java.util.HashMap;
++import java.util.List;
+ import java.util.Map;
+ 
+ import jakarta.annotation.Nonnull;
+@@ -116,6 +117,15 @@
+ 		);
+ 	}
+ 
++	@Override
++	public @Nullable List<String> getStructAttributeNames(@Nonnull QualifiedTableName typeName) {
++		return extractor.getStructAttributeNames(
++				context.catalogWithDefault( typeName.getCatalogName() ),
++				context.schemaWithDefault( typeName.getSchemaName() ),
++				typeName.getTableName()
++		);
++	}
++
+ 	@Override
+ 	public @Nonnull NameSpaceTablesInformation getTablesInformation(@Nonnull Namespace namespace) {
+ 		return extractor.getTables( context.catalogWithDefault( namespace.getPhysicalName().catalog() ),
+diff --git a/hibernate-core/src/main/java/org/hibernate/tool/schema/extract/internal/InformationExtractorOracleImpl.java b/hibernate-core/src/main/java/org/hibernate/tool/schema/extract/internal/InformationExtractorOracleImpl.java
+--- a/hibernate-core/src/main/java/org/hibernate/tool/schema/extract/internal/InformationExtractorOracleImpl.java
++++ b/hibernate-core/src/main/java/org/hibernate/tool/schema/extract/internal/InformationExtractorOracleImpl.java
+@@ -1,5 +1,12 @@
+ package org.hibernate.tool.schema.extract.internal;
+ 
++import java.sql.SQLException;
++import java.util.ArrayList;
++import java.util.List;
++
++import jakarta.annotation.Nonnull;
++import jakarta.annotation.Nullable;
++import org.hibernate.boot.model.naming.Identifier;
+ import org.hibernate.tool.schema.extract.spi.ExtractionContext;
+ 
+ /**
+@@ -11,6 +18,32 @@
+ 		super( extractionContext );
+ 	}
+ 
++	@Override
++	public @Nullable List<String> getStructAttributeNames(
++			@Nullable Identifier catalog, @Nullable Identifier schema, @Nonnull Identifier typeName) {
++		// Oracle JDBC does not implement DatabaseMetaData.getAttributes().
++		final var context = getExtractionContext();
++		try {
++			final String owner = schema == null
++					? context.getJdbcConnection().getSchema()
++					: toMetaDataObjectName( schema );
++			return context.getQueryResults(
++					"select attr_name from all_type_attrs where owner = ? and type_name = ? order by attr_no",
++					new Object[] { owner, toMetaDataObjectName( typeName ) },
++					rows -> {
++						final List<String> names = new ArrayList<>();
++						while ( rows.next() ) {
++							names.add( rows.getString( 1 ) );
++						}
++						return names;
++					}
++			);
++		}
++		catch (SQLException e) {
++			throw convertSQLException( e, "Could not read attributes of structured type " + typeName );
++		}
++	}
++
+ 	@Override
+ 	public boolean supportsBulkPrimaryKeyRetrieval() {
+ 		return true;
+diff --git a/hibernate-core/src/main/java/org/hibernate/tool/schema/internal/AbstractSchemaValidator.java b/hibernate-core/src/main/java/org/hibernate/tool/schema/internal/AbstractSchemaValidator.java
+--- a/hibernate-core/src/main/java/org/hibernate/tool/schema/internal/AbstractSchemaValidator.java
++++ b/hibernate-core/src/main/java/org/hibernate/tool/schema/internal/AbstractSchemaValidator.java
+@@ -10,6 +10,7 @@
+ import org.hibernate.mapping.Column;
+ import org.hibernate.mapping.Selectable;
+ import org.hibernate.mapping.Table;
++import org.hibernate.mapping.UserDefinedObjectType;
+ import org.hibernate.tool.schema.extract.spi.ColumnInformation;
+ import org.hibernate.tool.schema.extract.spi.DatabaseInformation;
+ import org.hibernate.tool.schema.extract.spi.IndexInformation;
+@@ -91,6 +92,12 @@
+ 		}
+ 		for ( var namespace : namespaces ) {
+ 			if ( schemaFilter.includeNamespace( namespace ) ) {
++				for ( var type : namespace.getUserDefinedTypes() ) {
++					if ( type instanceof UserDefinedObjectType objectType
++							&& contributableInclusionFilter.matches( objectType ) ) {
++						validateStruct( objectType, databaseInformation, metadata );
++					}
++				}
+ 				for ( var sequence : namespace.getSequences() ) {
+ 					if ( schemaFilter.includeSequence( sequence )
+ 							&& contributableInclusionFilter.matches( sequence ) ) {
+@@ -102,6 +109,24 @@
+ 		}
+ 	}
+ 
++	private static void validateStruct(
++			UserDefinedObjectType type, DatabaseInformation databaseInformation, Metadata metadata) {
++		final var name = type.getQualifiedTableName();
++		final var actual = databaseInformation.getStructAttributeNames( name );
++		if ( actual != null ) {
++			final var helper = metadata.getDatabase().getJdbcEnvironment().getIdentifierHelper();
++			final var expected = type.getColumns().stream()
++					.map( column -> helper.toMetaDataObjectName( toIdentifier( column.getQuotedName() ) ) )
++					.toList();
++			if ( !expected.equals( actual ) ) {
++				throw new SchemaManagementException(
++						"Schema validation: wrong attributes for structured type [" + name
++								+ "]; found " + actual + " but expected " + expected
++				);
++			}
++		}
++	}
++
+ 	protected abstract void validateTables(
+ 			Metadata metadata,
+ 			DatabaseInformation databaseInformation,
