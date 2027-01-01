@@ -53,6 +53,8 @@ public class NestedIdClassTest {
 					AssetAssetTypeAttribute assetAssetTypeAttribute = new AssetAssetTypeAttribute();
 
 					assetAssetTypeAttribute.setAssetTypeAttributeId(assetTypeAttribute.getId());
+					assetAssetTypeAttribute.setAssetId( asset.getId() );
+					assetAssetTypeAttribute.setTenantId( asset.getTenantId() );
 					assetAssetTypeAttribute.setAsset(asset);
 					asset.setAssetAssetTypeAttributes(new HashSet<>());
 					asset.getAssetAssetTypeAttributes().add(assetAssetTypeAttribute);
@@ -64,6 +66,28 @@ public class NestedIdClassTest {
 					}
 				}
 		);
+	}
+
+	@Test
+	void missingScalarIds(SessionFactoryScope scope) {
+		final var failure = org.junit.jupiter.api.Assertions.assertThrows(
+				org.hibernate.exception.ConstraintViolationException.class,
+				() -> scope.inTransaction( session -> {
+					final var attribute = new AssetTypeAttribute();
+					attribute.setName( "existing" );
+					session.persist( attribute );
+					final var asset = new Asset();
+					asset.setId( 41L );
+					asset.setTenantId( 83L );
+					session.persist( asset );
+					session.flush();
+					final var link = new AssetAssetTypeAttribute();
+					link.setAsset( asset );
+					link.setAssetTypeAttributeId( attribute.getId() );
+					session.persist( link );
+					session.flush();
+				} ) );
+		assertThat( failure.getSQLState() ).isEqualTo( "23502" );
 	}
 
 	@Test
