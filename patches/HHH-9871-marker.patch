@@ -1,0 +1,13 @@
+diff --git a/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java b/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java
+--- a/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java
++++ b/hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java
+@@ -7344,7 +7344,8 @@
+ 		final var aggregateMapping = valueMapping instanceof EmbeddableValuedModelPart embedded
+ 				? embedded.getEmbeddableTypeDescriptor().getAggregateMapping()
+ 				: null;
+-		final int parameterId = valueMapping instanceof EmbeddableValuedModelPart
++		final int parameterId = valueMapping instanceof EmbeddableValuedModelPart
++				|| valueMapping instanceof BasicValuedMapping
+ 				? embeddableParameterId( aggregateMapping == null ? valueMapping : aggregateMapping.getJdbcMapping(), jdbcParams )
+ 				: jdbcParams == null
+ 						? jdbcParameters.getJdbcParameters().size()
