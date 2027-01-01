@@ -56,6 +56,25 @@ public class MapType extends CollectionType {
 				: new HashMap<>( anticipatedSize + (int) ( anticipatedSize * .75f ), .75f );
 	}
 
+	@Override
+	public Object replace(
+			Object original,
+			Object target,
+			SharedSessionContractImplementor session,
+			Object owner,
+			Map<Object, Object> copyCache,
+			ForeignKeyDirection foreignKeyDirection) {
+		final var persister = getPersister( session.getFactory() );
+		if ( persister.getIndexType() instanceof BasicType<?>
+				&& persister.getElementType() instanceof BasicType<?> ) {
+			// Copy values before @PrePersist, without overwriting callback changes on the second pass.
+			return foreignKeyDirection == ForeignKeyDirection.FROM_PARENT
+					? replace( original, target, session, owner, copyCache )
+					: target;
+		}
+		return super.replace( original, target, session, owner, copyCache, foreignKeyDirection );
+	}
+
 	@Override @SuppressWarnings({"rawtypes", "unchecked"})
 	public Object replaceElements(
 			final Object original,
