@@ -20,18 +20,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @JiraKey("HHH-12676")
 class TablePerClassSecondaryInsertTest {
 	@Test
-	void secondaryTableOnRoot() {
+	void insertOnlyColumnOnRoot() {
 		assertThatThrownBy( () -> buildFactory( Document.class, Book.class ) )
 				.isInstanceOf( MappingException.class )
 				.hasMessageContaining( "TABLE_PER_CLASS" )
+				.hasMessageContaining( "detail" )
 				.hasMessageContaining( "document_info" );
 	}
 
 	@Test
-	void secondaryTableOnSubclass() {
+	void updateOnlyColumnOnSubclass() {
 		assertThatThrownBy( () -> buildFactory( Item.class, Product.class ) )
 				.isInstanceOf( MappingException.class )
 				.hasMessageContaining( "TABLE_PER_CLASS" )
+				.hasMessageContaining( "detail" )
 				.hasMessageContaining( "product_info" );
 	}
 
@@ -66,7 +68,7 @@ class TablePerClassSecondaryInsertTest {
 	static class Document {
 		@Id
 		long id;
-		@Column(table = "document_info")
+		@Column(table = "document_info", updatable = false)
 		String detail;
 	}
 
@@ -84,7 +86,7 @@ class TablePerClassSecondaryInsertTest {
 	@Entity
 	@SecondaryTable(name = "product_info")
 	static class Product extends Item {
-		@Column(table = "product_info")
+		@Column(table = "product_info", insertable = false)
 		String detail;
 	}
 
