@@ -1149,11 +1149,6 @@ public class EmbeddableBinder {
 			MemberDetails property,
 			ClassDetails returnedClass,
 			MetadataBuildingContext context) {
-		if ( isEmbeddedId( property ) ) {
-			// we don't allow custom instantiators for composite ids
-			return null;
-		}
-
 		final var propertyAnnotation =
 				property.getDirectAnnotationUsage( org.hibernate.annotations.EmbeddableInstantiator.class );
 		if ( propertyAnnotation != null ) {
@@ -1166,7 +1161,7 @@ public class EmbeddableBinder {
 			return classAnnotation.value();
 		}
 
-		if ( returnedClass.getClassName() != null ) {
+		if ( !isEmbeddedId( property ) && returnedClass.getClassName() != null ) {
 			return context.getMetadataCollector().findRegisteredEmbeddableInstantiator( returnedClass.toJavaClass() );
 		}
 
