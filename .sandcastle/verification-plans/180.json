@@ -1,0 +1,15 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    ":hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.insertordering.*",
+    "--tests",
+    "org.hibernate.orm.test.jpa.cascade.*",
+    ":hibernate-core:formatChecks",
+    "-Pdb=h2"
+  ],
+  "reason": "Check legacy insert grouping and cascade ordering, including reversed dependencies and real cycles, on H2."
+}
