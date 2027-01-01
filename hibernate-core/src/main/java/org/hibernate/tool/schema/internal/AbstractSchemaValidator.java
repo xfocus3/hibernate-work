@@ -10,6 +10,7 @@ import org.hibernate.internal.util.StringHelper;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Selectable;
 import org.hibernate.mapping.Table;
+import org.hibernate.mapping.UserDefinedObjectType;
 import org.hibernate.tool.schema.extract.spi.ColumnInformation;
 import org.hibernate.tool.schema.extract.spi.DatabaseInformation;
 import org.hibernate.tool.schema.extract.spi.IndexInformation;
@@ -91,6 +92,12 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 		}
 		for ( var namespace : namespaces ) {
 			if ( schemaFilter.includeNamespace( namespace ) ) {
+				for ( var type : namespace.getUserDefinedTypes() ) {
+					if ( type instanceof UserDefinedObjectType objectType
+							&& contributableInclusionFilter.matches( objectType ) ) {
+						validateStruct( objectType, databaseInformation, metadata );
+					}
+				}
 				for ( var sequence : namespace.getSequences() ) {
 					if ( schemaFilter.includeSequence( sequence )
 							&& contributableInclusionFilter.matches( sequence ) ) {
@@ -98,6 +105,24 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 								databaseInformation.getSequenceInformation( sequence.getName() ) );
 					}
 				}
+			}
+		}
+	}
+
+	private static void validateStruct(
+			UserDefinedObjectType type, DatabaseInformation databaseInformation, Metadata metadata) {
+		final var name = type.getQualifiedTableName();
+		final var actual = databaseInformation.getStructAttributeNames( name );
+		if ( actual != null ) {
+			final var helper = metadata.getDatabase().getJdbcEnvironment().getIdentifierHelper();
+			final var expected = type.getColumns().stream()
+					.map( column -> helper.toMetaDataObjectName( toIdentifier( column.getQuotedName() ) ) )
+					.toList();
+			if ( !expected.equals( actual ) ) {
+				throw new SchemaManagementException(
+						"Schema validation: wrong attributes for structured type [" + name
+								+ "]; found " + actual + " but expected " + expected
+				);
 			}
 		}
 	}
