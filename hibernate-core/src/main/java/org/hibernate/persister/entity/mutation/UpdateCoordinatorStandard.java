@@ -43,6 +43,7 @@ import org.hibernate.generator.OnExecutionGenerator;
 import org.hibernate.generator.values.GeneratedValues;
 import org.hibernate.generator.values.internal.GeneratedValuesMappingProducer;
 import org.hibernate.metamodel.mapping.AttributeMapping;
+import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.EntityVersionMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.SingularAttributeMapping;
@@ -952,7 +953,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 				analysis,
 				null,
 				(valueIndex, updateAnalysis, noop, jdbcValue, columnMapping) -> {
-					if ( !columnMapping.isFormula() ) {
+					if ( !columnMapping.isFormula() && !excludedFromLocking( columnMapping ) ) {
 						updateAnalysis.registerColumnOptLock(
 								physicalTableMappingForMutation( entityPersister(), columnMapping ),
 								columnMapping.getSelectionExpression(),
@@ -1532,6 +1533,15 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 		} );
 	}
 
+	private static boolean excludedFromLocking(@Nonnull SelectableMapping column) {
+		if ( column instanceof AttributeMapping attribute
+				&& attribute.getDeclaringType() instanceof EmbeddableMappingType ) {
+			final var metadata = attribute.getAttributeMetadata();
+			return metadata != null && !metadata.isIncludedInOptimisticLocking();
+		}
+		return false;
+	}
+
 	private static void applyAttributeLockingDetails(
 			@Nullable Object[] oldValues,
 			@Nullable SharedSessionContractImplementor session,
@@ -1539,12 +1549,24 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			@Nonnull AttributeMapping attributeMapping,
 			@Nonnull TableUpdateBuilder<?> tableUpdateBuilder) {
 		if ( oldValues == null ) {
-			tableUpdateBuilder.addOptimisticLockRestrictions( attributeMapping );
+			for ( int i = 0; i < attributeMapping.getJdbcTypeCount(); i++ ) {
+				final var column = attributeMapping.getSelectable( i );
+				if ( !excludedFromLocking( column ) ) {
+					tableUpdateBuilder.addOptimisticLockRestriction( column );
+				}
+			}
 		}
 		else if ( tableUpdateBuilder.getOptimisticLockBindings() != null ) {
 			attributeMapping.decompose(
 					oldValues[attributeIndex],
+					0,
 					tableUpdateBuilder.getOptimisticLockBindings(),
+					null,
+					(index, bindings, unused, value, column) -> {
+						if ( !excludedFromLocking( column ) ) {
+							bindings.consume( index, value, column );
+						}
+					},
 					session
 			);
 		}
