@@ -65,6 +65,9 @@ public class QueryMetricsLoadTest {
 					statistics.queryExecuted( "between rows", 11, 1 );
 					assertTrue( cursor.next() );
 					assertEquals( 11, rows( first, "between rows" ) );
+					statistics.queryPlanCacheMiss( "plan only" );
+					assertTrue( cursor.next() );
+					assertEquals( 0, rows( first, "plan only" ) );
 
 					// Clearing and refilling the statistics may leave the execution count unchanged.
 					final long count = statistics.getQueryExecutionCount() + statistics.getQueryCacheHitCount();
