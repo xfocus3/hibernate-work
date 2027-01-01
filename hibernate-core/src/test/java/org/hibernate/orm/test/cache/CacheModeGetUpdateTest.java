@@ -9,6 +9,7 @@ import org.hibernate.annotations.Cache;
 import org.hibernate.annotations.CacheConcurrencyStrategy;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterAll;
@@ -29,10 +30,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * @author Marco Belladelli
  */
-@SessionFactory
+@SessionFactory(generateStatistics = true)
 @DomainModel( annotatedClasses = {
 		CacheModeGetUpdateTest.Phone.class,
-		CacheModeGetUpdateTest.Person.class
+		CacheModeGetUpdateTest.Person.class,
+		CacheModeGetUpdateTest.ReadWritePhone.class
 } )
 public class CacheModeGetUpdateTest {
 	private static final long PHONE_ID = 1L;
@@ -49,6 +51,7 @@ public class CacheModeGetUpdateTest {
 	@AfterAll
 	public void tearDown(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
+			session.createMutationQuery( "delete from ReadWritePhone" ).executeUpdate();
 			session.createMutationQuery( "delete from Phone" ).executeUpdate();
 			session.createMutationQuery( "delete from Person" ).executeUpdate();
 		} );
@@ -69,6 +72,78 @@ public class CacheModeGetUpdateTest {
 			final Phone phone = session.find( Phone.class, PHONE_ID );
 			assertThat( phone.getPerson() ).isNotNull();
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-5689")
+	void rollbackWithTransactionalStrategy(SessionFactoryScope scope) {
+		update( scope, 11L, true );
+		assertThat( read( scope, 11L, CacheMode.IGNORE ) ).isEqualTo( "123" );
+		final var statistics = scope.getSessionFactory().getStatistics();
+		statistics.clear();
+		final String cached = read( scope, 11L, CacheMode.NORMAL );
+		assertThat( statistics.getSecondLevelCacheHitCount() ).isEqualTo( 1 );
+		assertThat( cached ).isEqualTo( "123" );
+	}
+
+	@Test
+	void rollbackThenEvict(SessionFactoryScope scope) {
+		update( scope, 12L, true );
+		scope.getSessionFactory().getCache().evict( Phone.class, 12L );
+		assertThat( read( scope, 12L, CacheMode.NORMAL ) ).isEqualTo( "123" );
+	}
+
+	@Test
+	void commitWithTransactionalStrategy(SessionFactoryScope scope) {
+		update( scope, 13L, false );
+		assertThat( read( scope, 13L, CacheMode.IGNORE ) ).isEqualTo( "456" );
+		assertThat( read( scope, 13L, CacheMode.NORMAL ) ).isEqualTo( "456" );
+	}
+
+	@Test
+	void rollbackWithReadWriteStrategy(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var phone = new ReadWritePhone();
+			phone.id = 14L;
+			phone.number = "123";
+			session.persist( phone );
+		} );
+		scope.inTransaction( session -> {
+			session.find( ReadWritePhone.class, 14L ).number = "456";
+			session.flush();
+			session.markForRollbackOnly();
+		} );
+		scope.inTransaction( session ->
+				assertThat( session.find( ReadWritePhone.class, 14L ).number ).isEqualTo( "123" ) );
+	}
+
+	private void update(SessionFactoryScope scope, long id, boolean rollback) {
+		scope.inTransaction( session -> session.persist( new Phone( id, "123" ) ) );
+		scope.inTransaction( session -> {
+			final var phone = session.find( Phone.class, id );
+			phone.setNumber( "456" );
+			session.flush();
+			if ( rollback ) {
+				session.markForRollbackOnly();
+			}
+		} );
+	}
+
+	private String read(SessionFactoryScope scope, long id, CacheMode mode) {
+		return scope.fromTransaction( session -> {
+			session.setCacheMode( mode );
+			return session.find( Phone.class, id ).getNumber();
+		} );
+	}
+
+	@Entity(name = "ReadWritePhone")
+	@Cacheable
+	@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
+	static class ReadWritePhone {
+		@Id
+		Long id;
+		@Column(name = "phone_number")
+		String number;
 	}
 
 	@Entity( name = "Phone" )
