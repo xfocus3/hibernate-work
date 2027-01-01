@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import static java.util.stream.Collectors.toSet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -33,56 +34,55 @@ class NestedCopyOrphanTest {
 	}
 
 	@Test
-	void singleCopy(SessionFactoryScope scope) {
-		check( scope, false, false, false );
+	void bothRemoveSameChild(SessionFactoryScope scope) {
+		check( scope, true );
 	}
 
 	@Test
-	void changedRoot(SessionFactoryScope scope) {
-		check( scope, true, false, false );
+	void uninitializedRoot(SessionFactoryScope scope) {
+		check( scope, false );
 	}
 
-	@Test
-	void changedNestedInMemory(SessionFactoryScope scope) {
-		check( scope, true, true, true );
-	}
-
-	@Test
-	void changedNestedAfterReload(SessionFactoryScope scope) {
-		check( scope, true, true, false );
-	}
-
-	private void check(SessionFactoryScope scope, boolean duplicate, boolean editNested, boolean inMemory) {
-		final var root = new Category();
-		root.setName( "root" );
+	private void check(SessionFactoryScope scope, boolean editBoth) {
+		final var original = new Category();
+		original.setName( "root" );
 		final var kept = new SubCategory();
 		kept.setName( "kept" );
 		final var removed = new SubCategory();
 		removed.setName( "removed" );
-		root.getSubCategories().add( kept );
-		root.getSubCategories().add( removed );
-		scope.inTransaction( session -> session.persist( root ) );
+		original.getSubCategories().add( kept );
+		original.getSubCategories().add( removed );
+		scope.inTransaction( session -> session.persist( original ) );
 
+		final var root = scope.fromTransaction( session -> {
+			final var category = session.find( Category.class, original.getId() );
+			if ( editBoth ) {
+				Hibernate.initialize( category.getSubCategories() );
+			}
+			return category;
+		} );
 		final var nested = scope.fromTransaction( session -> {
 			final var category = session.find( Category.class, root.getId() );
 			Hibernate.initialize( category.getSubCategories() );
 			return category;
 		} );
-		if ( duplicate ) {
-			final var item = new Item();
-			item.setName( "example" );
-			item.setCategory( nested );
-			root.setExampleItem( item );
-		}
-		final var changed = editNested ? nested : root;
-		assertTrue( changed.getSubCategories().remove( removed ) );
+		final var item = new Item();
+		item.setName( "example" );
+		item.setCategory( nested );
+		root.setExampleItem( item );
 		final var expected = Set.of( kept.getId() );
-		assertEquals( expected, ids( changed ) );
+		if ( editBoth ) {
+			assertTrue( root.getSubCategories().remove( removed ) );
+			assertEquals( expected, ids( root ) );
+		}
+		else {
+			assertFalse( Hibernate.isInitialized( root.getSubCategories() ) );
+		}
+		assertTrue( nested.getSubCategories().remove( removed ) );
+		assertEquals( expected, ids( nested ) );
 		scope.inTransaction( session -> {
 			final var merged = session.merge( root );
-			if ( inMemory ) {
-				assertEquals( expected, ids( merged ) );
-			}
+			assertEquals( expected, ids( merged ) );
 		} );
 		scope.inTransaction( session -> {
 			final var reloaded = session.find( Category.class, root.getId() );
