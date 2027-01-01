@@ -18,6 +18,7 @@ import org.hibernate.event.spi.PostLoadEventListener;
 import org.hibernate.stat.QueryStatistics;
 import org.hibernate.stat.Statistics;
 
+import java.lang.ref.WeakReference;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -94,6 +95,7 @@ public class HibernateQueryMetrics implements MeterBinder {
 	class MetricsEventHandler implements PostLoadEventListener {
 
 		private final MeterRegistry meterRegistry;
+		private volatile WeakReference<PostLoadEvent> lastLoad = new WeakReference<>( null );
 
 		MetricsEventHandler(MeterRegistry meterRegistry) {
 			this.meterRegistry = meterRegistry;
@@ -101,7 +103,11 @@ public class HibernateQueryMetrics implements MeterBinder {
 
 		@Override
 		public void onPostLoad(PostLoadEvent event) {
-			registerQueryMetric( event.getFactory().getStatistics() );
+			// A result set reuses one event for all its entities. Do not retain its session.
+			if ( !lastLoad.refersTo( event ) ) {
+				registerQueryMetric( event.getFactory().getStatistics() );
+				lastLoad = new WeakReference<>( event );
+			}
 		}
 
 		void registerQueryMetric(Statistics statistics) {
