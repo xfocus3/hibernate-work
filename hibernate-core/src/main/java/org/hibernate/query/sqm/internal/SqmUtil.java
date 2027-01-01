@@ -92,7 +92,6 @@ import org.hibernate.sql.exec.spi.JdbcParametersList;
 import org.hibernate.type.BindableType;
 import org.hibernate.type.JavaObjectType;
 import org.hibernate.type.NullType;
-import org.hibernate.type.descriptor.converter.spi.BasicValueConverter;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.java.spi.PrimitiveJavaType;
 import org.hibernate.type.descriptor.jdbc.AggregateJdbcType;
@@ -719,46 +718,37 @@ public class SqmUtil {
 			}
 			else {
 				final var bindingJdbcMapping = jdbcMapping( domainParamBinding );
-				final BasicValueConverter valueConverter =
-						bindingJdbcMapping == null ? null : bindingJdbcMapping.getValueConverter();
-				if ( valueConverter != null ) {
-					final Object convertedValue =
-							valueConverter.toRelationalValue( domainParamBinding.getBindValue() );
-					for ( int i = 0; i < jdbcParamsBinds.size(); i++ ) {
-						final var jdbcParams = jdbcParamsBinds.get( i );
+				final Object bindValue = domainParamBinding.getBindValue();
+				final boolean repeated = sqmParameters.size() > 1 || jdbcParamsBinds.size() > 1;
+				for ( int i = 0; i < jdbcParamsBinds.size(); i++ ) {
+					final var jdbcParams = jdbcParamsBinds.get( i );
+					final var mapping = repeated && domainParamBinding.getExplicitTemporalPrecision() == null
+							? scalarMappingForOccurrence( bindingJdbcMapping, jdbcParams )
+							: bindingJdbcMapping;
+					if ( mapping != bindingJdbcMapping || mapping != null && mapping.getValueConverter() != null ) {
 						assert jdbcParams.size() == 1;
 						final var jdbcParameter = jdbcParams.get( 0 );
-						final var jdbcMapping = BindingTypeHelper.resolveBindType( bindingJdbcMapping, jdbcParameter );
 						jdbcParameterBindings.addBinding( jdbcParameter,
-								new JdbcParameterBindingImpl( jdbcMapping, convertedValue ) );
+								new JdbcParameterBindingImpl( mapping, mapping.convertToRelationalValue( bindValue ) ) );
 					}
-				}
-				else {
-					final Object bindValue = domainParamBinding.getBindValue();
-					if ( bindValue == null ) {
-						for ( int i = 0; i < jdbcParamsBinds.size(); i++ ) {
-							final var jdbcParams = jdbcParamsBinds.get( i );
-							for ( int j = 0; j < jdbcParams.size(); j++ ) {
-								final var jdbcParameter = jdbcParams.get( j );
-								final var jdbcMapping = BindingTypeHelper.resolveBindType( bindingJdbcMapping, jdbcParameter );
-								jdbcParameterBindings.addBinding( jdbcParameter,
-										new JdbcParameterBindingImpl( jdbcMapping, bindValue ) );
-							}
+					else if ( bindValue == null ) {
+						for ( int j = 0; j < jdbcParams.size(); j++ ) {
+							final var jdbcParameter = jdbcParams.get( j );
+							final var jdbcMapping = BindingTypeHelper.resolveBindType( bindingJdbcMapping, jdbcParameter );
+							jdbcParameterBindings.addBinding( jdbcParameter,
+									new JdbcParameterBindingImpl( jdbcMapping, null ) );
 						}
 					}
 					else {
-						for ( int i = 0; i < jdbcParamsBinds.size(); i++ ) {
-							final var jdbcParams = jdbcParamsBinds.get( i );
-							createValueBindings(
-									jdbcParameterBindings,
-									queryParameter,
-									domainParamBinding,
-									parameterType,
-									jdbcParams,
-									bindValue,
-									session
-							);
-						}
+						createValueBindings(
+								jdbcParameterBindings,
+								queryParameter,
+								domainParamBinding,
+								parameterType,
+								jdbcParams,
+								bindValue,
+								session
+						);
 					}
 				}
 			}
@@ -789,6 +779,20 @@ public class SqmUtil {
 		else {
 			return null;
 		}
+	}
+
+	// A repeated scalar can have a different converter or enum representation at each use.
+	private static JdbcMapping scalarMappingForOccurrence(JdbcMapping binding, JdbcParametersList parameters) {
+		if ( binding != null && parameters.size() == 1 && parameters.get( 0 ).getEntityMapping() == null ) {
+			final var mapping = parameters.get( 0 ).getExpressionType().getSingleJdbcMapping();
+			final var javaType = mapping.getMappedJavaType().getJavaTypeClass();
+			if ( javaType != null && javaType == binding.getMappedJavaType().getJavaTypeClass()
+					&& !javaType.isArray()
+					&& ( javaType.isEnum() || mapping.getValueConverter() != null || binding.getValueConverter() != null ) ) {
+				return mapping;
+			}
+		}
+		return binding;
 	}
 
 	private static Bindable parameterTypeForOccurrence(Bindable parameterType, JdbcParametersList jdbcParams) {
