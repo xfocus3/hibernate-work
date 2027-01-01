@@ -406,6 +406,7 @@ import org.hibernate.type.BasicType;
 import org.hibernate.type.BindableType;
 import org.hibernate.type.BottomType;
 import org.hibernate.type.JavaObjectType;
+import org.hibernate.type.NullType;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.type.descriptor.converter.spi.BasicValueConverter;
 import org.hibernate.type.descriptor.java.EnumJavaType;
@@ -7170,7 +7171,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			if ( javaType != null && javaType != Class.class && !javaType.isArray()
 					&& sqmParameter.getJavaTypeDescriptor() != null
 					&& javaType == sqmParameter.getJavaTypeDescriptor().getJavaTypeClass()
-					&& ( javaType.isEnum() || jdbcMapping.getValueConverter() != null
+					&& ( mapping instanceof NullType || javaType.isEnum() || jdbcMapping.getValueConverter() != null
 							|| mapping instanceof BasicValuedMapping basic && basic.getJdbcMapping().getValueConverter() != null ) ) {
 				return inferred;
 			}
