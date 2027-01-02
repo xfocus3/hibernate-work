@@ -289,8 +289,8 @@ public class QueryMethod extends AbstractQueryMethod {
 	 * the reactive generator uses Hibernate Reactive query APIs.
 	 */
 	private boolean useAugmentedQuery() {
-		return selection != null
-			&& selectionEntity != null
+		return selectionEntity != null
+			&& ( selection != null || !orderBys.isEmpty() )
 			&& !isUpdate
 			&& !isNative
 			&& !isReactive();
@@ -459,11 +459,12 @@ public class QueryMethod extends AbstractQueryMethod {
 			declaration
 					.append( "\tvar _reference = _builder.augment(" );
 			createQueryReference( declaration );
-			declaration
-					.append( ", " )
-					// Never null because this is called only when useAugmentedQuery() is true
-					.append( annotationMetaEntity.importType( selection.resultTypeName() ) )
-					.append( ".class, _query -> {\n\t" );
+			if ( selection != null ) {
+				declaration.append( ", " )
+						.append( annotationMetaEntity.importType( selection.resultTypeName() ) )
+						.append( ".class" );
+			}
+			declaration.append( ", _query -> {\n\t" );
 		}
 		else {
 			declaration
@@ -478,7 +479,9 @@ public class QueryMethod extends AbstractQueryMethod {
 		applyCriteriaRestrictionParameters( declaration, paramTypes, "\t\t", false );
 		// Never null because this is called only when useAugmentedQuery() is true
 		applyCriteriaOrdering( declaration, paramTypes, "\t\t", castNonNull( selectionEntity ), false );
-		select( declaration, castNonNull( selectionEntity ), castNonNull( selection ) );
+		if ( selection != null ) {
+			select( declaration, castNonNull( selectionEntity ), selection );
+		}
 		if ( augmentedQueryReference ) {
 			declaration.append( "\t});\n" );
 		}
