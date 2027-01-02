@@ -3,6 +3,7 @@ package org.hibernate.orm.test.function.array;
 import java.util.Collection;
 import java.util.List;
 
+import org.hibernate.query.SemanticException;
 import org.hibernate.query.criteria.JpaCriteriaQuery;
 import org.hibernate.query.criteria.JpaRoot;
 import org.hibernate.query.sqm.spi.NodeBuilder;
@@ -24,6 +25,7 @@ import jakarta.persistence.Tuple;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * @author Christian Beikov
@@ -134,8 +136,11 @@ public class ArraySetTest {
 					"e.id[1] = 1",
 					"e.theArray[1] = 'a', e.theArray = null",
 					"e.theArray = null, e.theArray[1] = 'a'" ) ) {
-				assertThrows( IllegalArgumentException.class,
+				final var error = assertThrows( SemanticException.class,
 						() -> session.createMutationQuery( "update EntityWithArrays e set " + assignment ) );
+				assertTrue( error.getMessage().contains( assignment.startsWith( "e.id" )
+						? "Indexed assignment requires a basic array"
+						: "Cannot assign both an array and its elements" ) );
 			}
 		} );
 	}
