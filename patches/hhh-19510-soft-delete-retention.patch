@@ -1,0 +1,140 @@
+diff --git a/hibernate-core/src/main/java/org/hibernate/metamodel/mapping/internal/SoftDeleteMappingImpl.java b/hibernate-core/src/main/java/org/hibernate/metamodel/mapping/internal/SoftDeleteMappingImpl.java
+--- a/hibernate-core/src/main/java/org/hibernate/metamodel/mapping/internal/SoftDeleteMappingImpl.java
++++ b/hibernate-core/src/main/java/org/hibernate/metamodel/mapping/internal/SoftDeleteMappingImpl.java
+@@ -412,6 +412,17 @@
+ 		}
+ 	}
+ 
++	@Override
++	public void visitRequiredTableReferences(
++			@Nonnull EntityMappingType entity,
++			@Nonnull TableGroup group,
++			@Nonnull Consumer<TableReference> consumer) {
++		final var reference = group.getTableReference( null, getTableName(), false );
++		if ( reference != null ) {
++			consumer.accept( reference );
++		}
++	}
++
+ 	@Override
+ 	public boolean useAuxiliaryTable(@Nonnull LoadQueryInfluencers influencers) {
+ 		return false;
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/softdelete/JoinedSoftDeletePathTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/softdelete/JoinedSoftDeletePathTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/softdelete/JoinedSoftDeletePathTest.java
+@@ -0,0 +1,114 @@
++package org.hibernate.orm.test.softdelete;
++
++import java.util.List;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.FetchType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Inheritance;
++import jakarta.persistence.InheritanceType;
++import jakarta.persistence.JoinColumn;
++import jakarta.persistence.ManyToOne;
++import jakarta.persistence.PrimaryKeyJoinColumn;
++import jakarta.persistence.Table;
++
++import org.hibernate.annotations.NotFound;
++import org.hibernate.annotations.NotFoundAction;
++import org.hibernate.annotations.SoftDelete;
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.SessionFactory;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.junit.jupiter.api.BeforeAll;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertNotNull;
++import static org.junit.jupiter.api.Assertions.assertNull;
++
++@DomainModel(annotatedClasses = {
++		JoinedSoftDeletePathTest.Node.class, JoinedSoftDeletePathTest.TestCase.class,
++		JoinedSoftDeletePathTest.Execution.class
++})
++@SessionFactory(useCollectingStatementInspector = true)
++@JiraKey("HHH-19510")
++class JoinedSoftDeletePathTest {
++	@BeforeAll
++	void prepare(SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			for ( long id = 1; id <= 2; id++ ) {
++				var target = new TestCase();
++				target.id = id;
++				session.persist( target );
++				var execution = new Execution();
++				execution.id = id + 10;
++				execution.referencedTestCase = target;
++				session.persist( execution );
++			}
++		} );
++		scope.inTransaction( session -> session.remove( session.find( TestCase.class, 2L ) ) );
++	}
++
++	@Test
++	void direct(SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			assertNotNull( session.find( Node.class, 1L ) );
++			assertNull( session.find( Node.class, 2L ) );
++			assertEquals( 2L, session.createQuery( "select count(*) from Execution", Long.class ).getSingleResult() );
++		} );
++	}
++
++	@Test
++	void explicitJoin(SessionFactoryScope scope) {
++		check( scope, "select e from Execution e join e.referencedTestCase t where t.id = :id", 1L, List.of( 11L ) );
++		check( scope, "select e from Execution e join e.referencedTestCase t where t.id = :id", 2L, List.of() );
++	}
++
++	@Test
++	void implicitLive(SessionFactoryScope scope) {
++		check( scope, "select e from Execution e where e.referencedTestCase.id = :id", 1L, List.of( 11L ) );
++	}
++
++	@Test
++	void implicitDeleted(SessionFactoryScope scope) {
++		check( scope, "select e from Execution e where e.referencedTestCase.id = :id", 2L, List.of() );
++	}
++
++	private void check(SessionFactoryScope scope, String hql, long id, List<Long> expected) {
++		var inspector = scope.getCollectingStatementInspector();
++		inspector.clear();
++		try {
++			scope.inTransaction( session -> assertEquals( expected,
++					session.createQuery( hql, Execution.class ).setParameter( "id", id )
++							.getResultList().stream().map( e -> e.id ).toList() ) );
++		}
++		finally {
++			System.out.println( "HHH-19510 id=" + id + " sql=" + inspector.getSqlQueries() );
++		}
++	}
++
++	@Entity(name = "LibraryNode")
++	@Table(name = "library_node")
++	@Inheritance(strategy = InheritanceType.JOINED)
++	@SoftDelete
++	public abstract static class Node {
++		@Id @Column(name = "tcln_id") Long id;
++	}
++
++	@Entity(name = "LibraryTestCase")
++	@Table(name = "test_case")
++	@PrimaryKeyJoinColumn(name = "tcln_id")
++	public static class TestCase extends Node {
++	}
++
++	@Entity(name = "Execution")
++	@Table(name = "case_execution")
++	public static class Execution {
++		@Id Long id;
++		@ManyToOne(fetch = FetchType.LAZY)
++		@JoinColumn(name = "tcln_id", referencedColumnName = "tcln_id")
++		@NotFound(action = NotFoundAction.IGNORE)
++		TestCase referencedTestCase;
++	}
++}
