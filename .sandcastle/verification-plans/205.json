@@ -1,0 +1,17 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.cache.*",
+    "--tests",
+    "org.hibernate.orm.test.stateless.*",
+    "--tests",
+    "org.hibernate.orm.test.lazyload.*",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "HHH-21571: Check cache disassembly of versioned proxies during temporary collection loads, transient references, and neighboring stateless and lazy-loading tests."
+}
