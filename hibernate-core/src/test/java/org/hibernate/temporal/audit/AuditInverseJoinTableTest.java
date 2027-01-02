@@ -42,6 +42,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static jakarta.persistence.FetchType.LAZY;
 import static org.hibernate.cfg.StateManagementSettings.CHANGESET_ID_SUPPLIER;
@@ -789,6 +790,31 @@ class AuditInverseJoinTableTest {
 			assertEquals( null, session.find( Link.class, 1 ).next );
 			assertEquals( 1, session.find( Link.class, 2 ).next.id );
 		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21540")
+	void inverseSelfJoinUsesOwningChangeset(boolean allChangesets, SessionFactoryScope scope) {
+		change( scope, session -> {
+			final var target = new Link();
+			target.id = 2;
+			session.persist( target );
+		} );
+		final var linked = change( scope, session -> {
+			final var owner = new Link();
+			owner.id = 11;
+			owner.next = session.find( Link.class, 2 );
+			session.persist( owner );
+		} );
+		at( scope, allChangesets ? AuditLog.ALL_CHANGESETS : linked, session -> assertEquals(
+				List.of( row( 11, 2, 11 ) ),
+				rows( session, """
+						select l.id, n.id, p.id
+						from Link l join l.next n left join n.previous p
+						where l.id = 11
+						""" )
+		) );
 	}
 
 	private static Object change(SessionFactoryScope scope, Consumer<Session> action) {

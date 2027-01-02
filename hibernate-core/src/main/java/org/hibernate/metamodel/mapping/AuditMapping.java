@@ -126,6 +126,22 @@ public interface AuditMapping extends AuxiliaryMapping {
 			@Nonnull SelectablePath owningPath,
 			@Nonnull LoadQueryInfluencers influencers
 	) {
+		// Both sides of a self-reference have the same table name. Only the
+		// inverse side joins by the columns of the owning association's key.
+		if ( entity == target && influencers.getTemporalIdentifier() != null ) {
+			if ( target.findByPath( owningPath ) instanceof EntityAssociationMapping owning ) {
+				final var key = owning.getForeignKeyDescriptor();
+				final var persister = entity.getEntityPersister();
+				final var tables = persister.getTableNames();
+				for ( int i = 0; i < tables.length; i++ ) {
+					if ( joinTable.equals( tables[i] ) && persister.isInverseTable( i )
+							&& key.getAssociationKey().columns().equals( List.of( persister.getKeyColumns( i ) ) ) ) {
+						return key;
+					}
+				}
+			}
+			return null;
+		}
 		// The join table is versioned with its owner. Look up the owning
 		// association at the revision of the inverse side's snapshot.
 		return influencers.isAllRevisions() && isInverseJoinTable( entity, joinTable )
