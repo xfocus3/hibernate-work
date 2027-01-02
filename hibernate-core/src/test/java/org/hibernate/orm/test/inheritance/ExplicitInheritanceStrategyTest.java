@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import static jakarta.persistence.InheritanceType.JOINED;
 import static jakarta.persistence.InheritanceType.SINGLE_TABLE;
+import static jakarta.persistence.InheritanceType.TABLE_PER_CLASS;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -29,6 +30,15 @@ class ExplicitInheritanceStrategyTest {
 				.addAnnotatedClass( FullTimeEmployee.class );
 		var error = assertThrows( AnnotationException.class, sources::buildMetadata );
 		assertTrue( error.getMessage().contains( CompanyEmployee.class.getName() ) );
+	}
+
+	@Test
+	void explicitSingleTableBelowTablePerClassRoot(ServiceRegistryScope scope) {
+		var sources = new MetadataSources( scope.getRegistry() )
+				.addAnnotatedClass( Person.class )
+				.addAnnotatedClass( Student.class );
+		var error = assertThrows( AnnotationException.class, sources::buildMetadata );
+		assertTrue( error.getMessage().contains( Student.class.getName() ) );
 	}
 
 	@Test
@@ -74,6 +84,17 @@ class ExplicitInheritanceStrategyTest {
 
 	@Entity
 	static class FullTimeEmployee extends CompanyEmployee {
+	}
+
+	@Entity
+	@Inheritance(strategy = TABLE_PER_CLASS)
+	static class Person {
+		@Id long id;
+	}
+
+	@Entity
+	@Inheritance(strategy = SINGLE_TABLE)
+	static class Student extends Person {
 	}
 
 	@Entity
