@@ -1,0 +1,85 @@
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/mapping/XmlJoinReferenceTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/mapping/XmlJoinReferenceTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/mapping/XmlJoinReferenceTest.java
+@@ -0,0 +1,80 @@
++package org.hibernate.orm.test.mapping;
++
++import java.io.ByteArrayInputStream;
++import java.nio.charset.StandardCharsets;
++
++import org.hibernate.boot.MetadataSources;
++import org.hibernate.cfg.AvailableSettings;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.ServiceRegistry;
++import org.hibernate.testing.orm.junit.ServiceRegistryScope;
++import org.hibernate.testing.orm.junit.Setting;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++@JiraKey("HHH-21403")
++@ServiceRegistry(settings = @Setting(name = AvailableSettings.HBM2DDL_AUTO, value = "create-drop"))
++public class XmlJoinReferenceTest {
++	public static class Account {
++		long id;
++		String username;
++	}
++	public static class Membership {
++		long id;
++		Account account;
++	}
++
++	@Test void xmlAttribute(ServiceRegistryScope scope) { check( scope, "referenced-column-name" ); }
++	@Test void annotationSpelling(ServiceRegistryScope scope) { check( scope, "referencedColumnName" ); }
++
++	private void check(ServiceRegistryScope scope, String attribute) {
++		String xml = """
++				<entity-mappings xmlns="https://jakarta.ee/xml/ns/persistence/orm" version="3.1">
++				  <entity class="%s" name="Account" access="FIELD">
++				    <table name="account_row"/>
++				    <attributes>
++				      <id name="id"/>
++				      <basic name="username"><column name="username" unique="true" length="20"/></basic>
++				    </attributes>
++				  </entity>
++				  <entity class="%s" name="Membership" access="FIELD">
++				    <table name="membership_row"/>
++				    <attributes>
++				      <id name="id"/>
++				      <many-to-one name="account" target-entity="%s" optional="false">
++				        <join-column name="username" %s="username"/>
++				      </many-to-one>
++				    </attributes>
++				  </entity>
++				</entity-mappings>
++				""".formatted( Account.class.getName(), Membership.class.getName(), Account.class.getName(), attribute );
++		try ( var factory = new MetadataSources( scope.getRegistry() )
++				.addInputStream( new ByteArrayInputStream( xml.getBytes( StandardCharsets.UTF_8 ) ) )
++				.buildMetadata().buildSessionFactory() ) {
++			factory.inTransaction( s -> {
++				for ( int i = 1; i <= 2; i++ ) {
++					var account = new Account();
++					account.id = i;
++					account.username = "member" + i;
++					s.persist( account );
++					var membership = new Membership();
++					membership.id = i;
++					membership.account = account;
++					s.persist( membership );
++				}
++			} );
++			factory.inTransaction( s -> {
++				assertEquals( "member1", s.find( Membership.class, 1L ).account.username );
++				Object key = s.createNativeQuery( "select username from membership_row where id=1", Object.class )
++						.getSingleResult();
++				System.out.println( attribute + " physical FK=" + key );
++				assertEquals( 1, s.createMutationQuery( "delete from Membership m where m.account.username = :name" )
++						.setParameter( "name", "member1" ).executeUpdate() );
++				assertEquals( "member1", key );
++			} );
++			factory.inTransaction( s -> assertEquals( "member2", s.createQuery(
++					"select m.account.username from Membership m", String.class ).getSingleResult() ) );
++		}
++	}
++}
