@@ -1758,7 +1758,8 @@ public class StatelessSessionImpl
 	@Override
 	public Object getContextEntityIdentifier(@Nonnull Object object) {
 		checkOpen();
-		return null;
+		final var lazyInitializer = extractLazyInitializer( object );
+		return lazyInitializer == null ? null : lazyInitializer.getInternalIdentifier();
 	}
 
 	@Override
