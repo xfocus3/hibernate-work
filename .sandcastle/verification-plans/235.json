@@ -8,8 +8,10 @@
     "org.hibernate.orm.test.inheritance.*",
     "--tests",
     "org.hibernate.orm.test.annotations.inheritance.*",
+    "--tests",
+    "org.hibernate.orm.test.mapping.inheritance.*",
     "-Pdb=h2",
     ":hibernate-core:formatChecks"
   ],
-  "reason": "HHH-20416: Check explicit and implicit subclass strategy handling, the reverse conflict, the inheritance suites and core formatting."
+  "reason": "HHH-20416: Check explicit and implicit subclass strategies, including the joined and table-per-class MixedInheritanceTest fixtures, and core formatting."
 }
