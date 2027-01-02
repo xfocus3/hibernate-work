@@ -1,0 +1,178 @@
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/fetching/DefaultMapHashTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/fetching/DefaultMapHashTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/fetching/DefaultMapHashTest.java
+@@ -0,0 +1,84 @@
++package org.hibernate.orm.test.fetching;
++
++import java.util.*;
++import jakarta.persistence.*;
++import org.hibernate.Hibernate;
++import org.hibernate.annotations.Fetch;
++import org.hibernate.annotations.FetchMode;
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.SessionFactory;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.junit.jupiter.api.*;
++import static org.junit.jupiter.api.Assertions.*;
++
++@DomainModel(annotatedClasses = { DefaultMapHashTest.Board.class, DefaultMapHashTest.Widget.class })
++@SessionFactory
++@JiraKey("HHH-19987")
++public class DefaultMapHashTest {
++	@Entity(name="Board")
++	public static class Board {
++		@Id int id;
++		String label;
++		@ManyToMany @Fetch(FetchMode.SUBSELECT)
++		Set<Widget> widgets = new HashSet<>();
++	}
++
++	@Entity(name="Widget")
++	public static class Widget {
++		@Id int id;
++		@ElementCollection(fetch=FetchType.EAGER)
++		@MapKeyColumn(name="option_key") @Column(name="option_text")
++		Map<String,String> options = new HashMap<>();
++		@Override public int hashCode() { return Objects.hash( id, options ); }
++		@Override public boolean equals(Object o) {
++			return this == o || o instanceof Widget w && id == w.id && Objects.equals( options, w.options );
++		}
++	}
++
++	@BeforeEach void setup(SessionFactoryScope scope) {
++		scope.inTransaction( s -> {
++			Board board = new Board();
++			board.id = 1;
++			board.label = "initial";
++			for ( int i = 1; i <= 2; i++ ) {
++				Widget w = new Widget();
++				w.id = i;
++				w.options.put( "color", "c" + i );
++				w.options.put( "size", "medium" );
++				s.persist( w );
++				board.widgets.add( w );
++			}
++			s.persist( board );
++		} );
++	}
++
++	@AfterEach void cleanup(SessionFactoryScope scope) {
++		scope.getSessionFactory().getSchemaManager().truncate();
++	}
++
++	Board load(SessionFactoryScope scope) {
++		return scope.fromTransaction( s -> s.createQuery(
++				"select b from Board b join fetch b.widgets where b.id=1 order by b.label, b.id", Board.class
++		).getSingleResult() );
++	}
++
++	void check(Board b) {
++		assertEquals( 2, b.widgets.size() );
++		for ( Widget w : b.widgets ) {
++			assertTrue( Hibernate.isInitialized( w.options ) );
++			assertEquals( Map.of( "color", "c" + w.id, "size", "medium" ), w.options );
++			assertTrue( b.widgets.contains( w ) );
++		}
++	}
++
++	@Test void joinFetch(SessionFactoryScope scope) { check( load( scope ) ); }
++	@Test void merge(SessionFactoryScope scope) {
++		Board b = load( scope );
++		b.label = "changed";
++		scope.inTransaction( s -> { s.merge( b ); } );
++		Board result = load( scope );
++		assertEquals( "changed", result.label );
++		check( result );
++	}
++}
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/fetching/SelectMapHashTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/fetching/SelectMapHashTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/fetching/SelectMapHashTest.java
+@@ -0,0 +1,84 @@
++package org.hibernate.orm.test.fetching;
++
++import java.util.*;
++import jakarta.persistence.*;
++import org.hibernate.Hibernate;
++import org.hibernate.annotations.Fetch;
++import org.hibernate.annotations.FetchMode;
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.SessionFactory;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.junit.jupiter.api.*;
++import static org.junit.jupiter.api.Assertions.*;
++
++@DomainModel(annotatedClasses = { SelectMapHashTest.Board.class, SelectMapHashTest.Widget.class })
++@SessionFactory
++@JiraKey("HHH-19987")
++public class SelectMapHashTest {
++	@Entity(name="Board")
++	public static class Board {
++		@Id int id;
++		String label;
++		@ManyToMany @Fetch(FetchMode.SUBSELECT)
++		Set<Widget> widgets = new HashSet<>();
++	}
++
++	@Entity(name="Widget")
++	public static class Widget {
++		@Id int id;
++		@ElementCollection(fetch=FetchType.EAGER) @Fetch(FetchMode.SELECT)
++		@MapKeyColumn(name="option_key") @Column(name="option_text")
++		Map<String,String> options = new HashMap<>();
++		@Override public int hashCode() { return Objects.hash( id, options ); }
++		@Override public boolean equals(Object o) {
++			return this == o || o instanceof Widget w && id == w.id && Objects.equals( options, w.options );
++		}
++	}
++
++	@BeforeEach void setup(SessionFactoryScope scope) {
++		scope.inTransaction( s -> {
++			Board board = new Board();
++			board.id = 1;
++			board.label = "initial";
++			for ( int i = 1; i <= 2; i++ ) {
++				Widget w = new Widget();
++				w.id = i;
++				w.options.put( "color", "c" + i );
++				w.options.put( "size", "medium" );
++				s.persist( w );
++				board.widgets.add( w );
++			}
++			s.persist( board );
++		} );
++	}
++
++	@AfterEach void cleanup(SessionFactoryScope scope) {
++		scope.getSessionFactory().getSchemaManager().truncate();
++	}
++
++	Board load(SessionFactoryScope scope) {
++		return scope.fromTransaction( s -> s.createQuery(
++				"select b from Board b join fetch b.widgets where b.id=1 order by b.label, b.id", Board.class
++		).getSingleResult() );
++	}
++
++	void check(Board b) {
++		assertEquals( 2, b.widgets.size() );
++		for ( Widget w : b.widgets ) {
++			assertTrue( Hibernate.isInitialized( w.options ) );
++			assertEquals( Map.of( "color", "c" + w.id, "size", "medium" ), w.options );
++			assertTrue( b.widgets.contains( w ) );
++		}
++	}
++
++	@Test void joinFetch(SessionFactoryScope scope) { check( load( scope ) ); }
++	@Test void merge(SessionFactoryScope scope) {
++		Board b = load( scope );
++		b.label = "changed";
++		scope.inTransaction( s -> { s.merge( b ); } );
++		Board result = load( scope );
++		assertEquals( "changed", result.label );
++		check( result );
++	}
++}
