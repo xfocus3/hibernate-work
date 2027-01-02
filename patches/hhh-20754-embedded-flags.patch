@@ -1,0 +1,71 @@
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/stateless/UpsertEmbeddedFlagsTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/stateless/UpsertEmbeddedFlagsTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/stateless/UpsertEmbeddedFlagsTest.java
+@@ -0,0 +1,66 @@
++package org.hibernate.orm.test.stateless;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Embeddable;
++import jakarta.persistence.Embedded;
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++
++import org.hibernate.annotations.ColumnDefault;
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.SessionFactory;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++@JiraKey("HHH-20754")
++@DomainModel(annotatedClasses = UpsertEmbeddedFlagsTest.Item.class)
++@SessionFactory
++class UpsertEmbeddedFlagsTest {
++	@Entity
++	@Table(name = "embedded_flags_item")
++	static class Item {
++		@Id int id;
++		@Embedded Details details;
++	}
++
++	@Embeddable
++	static class Details {
++		@Column(insertable = false) @ColumnDefault("42") Integer amended;
++		@Column(updatable = false) Integer initialValue;
++		Integer quantity;
++		@Column(insertable = false, updatable = false) @ColumnDefault("7") Integer untouched;
++	}
++
++	@Test
++	void mixedColumnFlags(SessionFactoryScope scope) {
++		var item = new Item();
++		item.id = 1;
++		item.details = new Details();
++		item.details.amended = 99;
++		item.details.initialValue = 21;
++		item.details.quantity = 3;
++		item.details.untouched = 98;
++		scope.inStatelessTransaction( session -> session.upsert( item ) );
++		check( scope, 42, 3 );
++		item.details.amended = 23;
++		item.details.initialValue = 31;
++		item.details.quantity = 5;
++		item.details.untouched = 89;
++		scope.inStatelessTransaction( session -> session.upsert( item ) );
++		check( scope, 23, 5 );
++	}
++
++	private static void check(SessionFactoryScope scope, int amended, int quantity) {
++		scope.inSession( session -> {
++			var details = session.find( Item.class, 1 ).details;
++			assertEquals( amended, details.amended );
++			assertEquals( 21, details.initialValue );
++			assertEquals( quantity, details.quantity );
++			assertEquals( 7, details.untouched );
++		} );
++	}
++}
