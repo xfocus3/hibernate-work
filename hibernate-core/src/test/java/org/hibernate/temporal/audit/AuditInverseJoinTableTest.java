@@ -365,6 +365,7 @@ class AuditInverseJoinTableTest {
 					order by changesetId(c)
 					""";
 			for ( var predicate : List.of(
+					"d.clerk.id = 11",
 					"exists (select 1 from d.clerk a where a.id = 11)",
 					"exists (select 1 from Clerk x where x.id = d.clerk.id)",
 					"exists (select 1 from d.clerk a where a.id = d.clerk.id and d.clerk.name is null)",
@@ -384,6 +385,7 @@ class AuditInverseJoinTableTest {
 				);
 			}
 			for ( var predicate : List.of(
+					"d.clerk.id = 12",
 					"exists (select 1 from d.clerk a where a.id = 12)",
 					"12 in (select a.id from d.clerk a)",
 					"exists (select 1 from Clerk x where x.id = fk(d.clerk) and x.id = 12)"
