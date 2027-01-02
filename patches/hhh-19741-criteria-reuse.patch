@@ -1,0 +1,118 @@
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/query/criteria/CriteriaDefinitionReuseTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/query/criteria/CriteriaDefinitionReuseTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/query/criteria/CriteriaDefinitionReuseTest.java
+@@ -0,0 +1,113 @@
++package org.hibernate.orm.test.query.criteria;
++
++import java.util.ArrayList;
++import java.util.concurrent.CyclicBarrier;
++import java.util.concurrent.Executors;
++import java.util.concurrent.Future;
++import java.util.concurrent.TimeUnit;
++
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++
++import org.hibernate.SessionFactory;
++import org.hibernate.query.criteria.CriteriaDefinition;
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++
++@DomainModel(annotatedClasses = { CriteriaDefinitionReuseTest.Book.class, CriteriaDefinitionReuseTest.Author.class })
++@org.hibernate.testing.orm.junit.SessionFactory
++@JiraKey("HHH-19741")
++class CriteriaDefinitionReuseTest {
++	@Entity(name = "Book")
++	static class Book {
++		@Id int id = 1;
++	}
++
++	@Entity(name = "Author")
++	static class Author {
++		@Id int id = 2;
++	}
++
++	@BeforeEach
++	void prepare(SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			session.persist( new Book() );
++			session.persist( new Author() );
++		} );
++	}
++
++	@AfterEach
++	void cleanup(SessionFactoryScope scope) {
++		scope.getSessionFactory().getSchemaManager().truncate();
++	}
++
++	@Test
++	void independent(SessionFactoryScope scope) throws Exception {
++		exercise( scope.getSessionFactory(), false, false );
++	}
++
++	@Test
++	void sharedImplicit(SessionFactoryScope scope) throws Exception {
++		exercise( scope.getSessionFactory(), true, false );
++	}
++
++	@Test
++	void sharedExplicit(SessionFactoryScope scope) throws Exception {
++		exercise( scope.getSessionFactory(), true, true );
++	}
++
++	private void exercise(SessionFactory factory, boolean share, boolean explicit) throws Exception {
++		final int workers = 4;
++		final var pool = Executors.newFixedThreadPool( workers );
++		try {
++			for ( int round = 0; round < 16; round++ ) {
++				final var barrier = new CyclicBarrier( workers );
++				final var cached = share ? bookQuery( factory, explicit ) : null;
++				final var futures = new ArrayList<Future<?>>();
++				for ( int i = 0; i < workers; i++ ) {
++					final boolean author = !share && i % 2 == 1;
++					futures.add( pool.submit( () -> {
++						try ( var session = factory.openStatelessSession() ) {
++							barrier.await( 10, TimeUnit.SECONDS );
++							if ( author ) {
++								var query = new CriteriaDefinition<Author>( factory, Author.class ) {{ from( Author.class ); }};
++								assertEquals( 2, session.createSelectionQuery( query ).getSingleResult().id );
++							}
++							else {
++								var query = share ? cached : bookQuery( factory, explicit );
++								assertEquals( 1, session.createSelectionQuery( query ).getSingleResult().id );
++							}
++						}
++						return null;
++					} ) );
++				}
++				for ( var future : futures ) {
++					future.get( 20, TimeUnit.SECONDS );
++				}
++				if ( share && cached.getSelection() != null ) {
++					assertFalse( cached.getSelection().isCompoundSelection() );
++				}
++			}
++		}
++		finally {
++			pool.shutdownNow();
++			pool.awaitTermination( 10, TimeUnit.SECONDS );
++		}
++	}
++
++	private CriteriaDefinition<Book> bookQuery(SessionFactory factory, boolean explicit) {
++		return new CriteriaDefinition<Book>( factory, Book.class ) {{
++			var root = from( Book.class );
++			if ( explicit ) {
++				select( root );
++			}
++		}};
++	}
++}
