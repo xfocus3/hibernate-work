@@ -11,6 +11,9 @@ import java.util.Set;
 
 import org.hibernate.LockOptions;
 import org.hibernate.engine.spi.LoadQueryInfluencers;
+import org.hibernate.graph.GraphSemantic;
+import org.hibernate.graph.spi.AppliedGraph;
+import org.hibernate.graph.spi.RootGraphImplementor;
 import org.hibernate.internal.FilterImpl;
 import org.hibernate.query.spi.QueryInterpretationCache;
 import org.hibernate.query.sqm.spi.InterpretationsKeySource;
@@ -29,7 +32,8 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 	}
 
 	public static SqmInterpretationsKey createInterpretationsKey(InterpretationsKeySource keySource, LockOptions lockOptions) {
-		if ( isCacheable ( keySource ) ) {
+		final var appliedGraph = keySource.getQueryOptions().getAppliedGraph();
+		if ( isCacheable( keySource, appliedGraph ) ) {
 			final Object query = keySource.getQueryStringCacheKey();
 			final var influencers = keySource.getLoadQueryInfluencers();
 			final var filterParameterListSizes = filterParameterListSizes( influencers );
@@ -37,10 +41,15 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 					query instanceof SqmStatement<?> statement
 							? statement.cacheHashCode()
 							: query.hashCode();
+			final var semantic = appliedGraph.getSemantic();
+			final var graph = semantic == null ? null : appliedGraph.getGraph();
+			final int hash = 31 * queryHashCode + filterParameterListSizes.hashCode();
 			return new SqmInterpretationsKey(
 					query,
 					keySource.unnamedParameterIndices(),
-					31 * queryHashCode + filterParameterListSizes.hashCode(),
+					graph == null ? hash : 31 * hash + System.identityHashCode( graph ) + semantic.hashCode(),
+					graph,
+					semantic,
 					keySource.getResultType(),
 					keySource.getQueryOptions().hasLimit(),
 					keySource.getQueryOptions().getTupleTransformer() != null,
@@ -96,16 +105,16 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 		}
 	}
 
-	private static boolean isCacheable(InterpretationsKeySource keySource) {
-		assert keySource.getQueryOptions().getAppliedGraph() != null;
+	private static boolean isCacheable(InterpretationsKeySource keySource, AppliedGraph appliedGraph) {
+		assert appliedGraph != null;
 
 		// for now at least, skip caching Criteria-based plans
 		// - especially wrt parameters atm; this works with HQL because the
 		// parameters are part of the query string; with Criteria, they're not.
 		return keySource.isQueryPlanCacheable()
 			&& keySource.getQueryOptions().isLimitInMemoryEnabled() != Boolean.TRUE
-				// At the moment we cannot cache query plan if it has an entity graph
-			&& keySource.getQueryOptions().getAppliedGraph().getSemantic() == null
+				// Session copies may change even if they still have the registered name.
+			&& ( appliedGraph.getSemantic() == null || isImmutableNamedGraph( appliedGraph.getGraph() ) )
 				// todo (6.0) : this one may be ok because of how I implemented multi-valued param handling
 				// - the expansion is done per-execution based on the "static" SQM
 				// - Note from Christian: The call to domainParameterXref.clearExpansions()
@@ -113,6 +122,10 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 				// - This could be solved by using a method-local clone of domainParameterXref
 				//   when multi-valued params exist
 			&& !keySource.hasMultiValuedParameterBindingsChecker().getAsBoolean();
+	}
+
+	private static boolean isImmutableNamedGraph(@Nullable RootGraphImplementor<?> graph) {
+		return graph != null && graph.getName() != null && !graph.isMutable();
 	}
 
 	public static QueryInterpretationCache.Key generateNonSelectKey(InterpretationsKeySource keyDetails) {
@@ -124,6 +137,8 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 	}
 
 	private final Object query;
+	private final @Nullable RootGraphImplementor<?> graph;
+	private final @Nullable GraphSemantic graphSemantic;
 	@Nullable
 	private final int[] unnamedParameterIndices;
 	private final Class<?> resultType;
@@ -145,6 +160,8 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 			Object query,
 			@Nullable int[] unnamedParameterIndices,
 			int hashCode,
+			@Nullable RootGraphImplementor<?> graph,
+			@Nullable GraphSemantic graphSemantic,
 			Class<?> resultType,
 			boolean hasLimit,
 			boolean hasTupleTransformer,
@@ -162,6 +179,8 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 		this.query = query;
 		this.unnamedParameterIndices = unnamedParameterIndices;
 		this.hashCode = hashCode;
+		this.graph = graph;
+		this.graphSemantic = graphSemantic;
 		this.resultType = resultType;
 		this.hasLimit = hasLimit;
 		this.hasTupleTransformer = hasTupleTransformer;
@@ -176,6 +195,8 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 				query,
 				unnamedParameterIndices,
 				hashCode,
+				graph,
+				graphSemantic,
 				resultType,
 				hasLimit,
 				hasTupleTransformer,
@@ -203,6 +224,9 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 			return false;
 		}
 		return this.hashCode == that.hashCode //check this first as some other checks are expensive
+			// A named registration may be replaced by a different graph.
+			&& this.graph == that.graph
+			&& this.graphSemantic == that.graphSemantic
 			&& ( query.getClass() == String.class
 				? query.equals( that.query )
 				: ((SqmStatement<?>) query).isCompatible( that.query ) )
