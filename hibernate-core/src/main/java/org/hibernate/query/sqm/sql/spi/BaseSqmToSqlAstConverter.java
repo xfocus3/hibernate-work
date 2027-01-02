@@ -5336,6 +5336,19 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 	@Override
 	public Expression visitBasicValuedPath(SqmBasicValuedSimplePath<?> sqmPath) {
+		if ( currentlyProcessingJoin != null && getLoadQueryInfluencers().isAllRevisions()
+				&& sqmPath.getLhs() instanceof SqmEntityValuedSimplePath<?> association
+				&& association.getLhs() == currentlyProcessingJoin
+				&& resolveMappingModelExpressible( association, getMappingMetamodel(), getFromClauseIndex()::findTableGroup )
+						instanceof ToOneAttributeMapping toOne
+				&& toOne.hasJoinTable() && toOne.getReferencedPropertyName() != null
+				&& toOne.getAssociatedEntityMappingType().getIdentifierMapping() instanceof BasicEntityIdentifierMapping id
+				&& sqmPath.getReferencedPathSource().getPathName().equals( id.getAttributeName() ) ) {
+			// A nested inverse join cannot see the outer revision. Resolve the
+			// visible identifier in the ON predicate, where both sides are in scope.
+			final var owner = getFromClauseIndex().getTableGroup( currentlyProcessingJoin.getNavigablePath() );
+			return withTreatRestriction( associationIdentifier( association.getNavigablePath(), owner, toOne ), sqmPath );
+		}
 		final var foreignKey = ForeignKeyAssignment.resolve( sqmPath, this );
 		final BasicValuedPathInterpretation<?> path = foreignKey != null
 				? BasicValuedPathInterpretation.from( sqmPath, foreignKey, this )
