@@ -6,6 +6,8 @@ import org.hibernate.StatelessSession;
 import org.hibernate.annotations.Struct;
 import org.hibernate.dialect.PostgreSQLDialect;
 
+import org.hibernate.testing.jdbc.SharedDriverManagerTypeCacheClearingIntegrator;
+import org.hibernate.testing.orm.junit.BootstrapServiceRegistry;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialect;
@@ -23,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @JiraKey("HHH-20754")
 @RequiresDialect(PostgreSQLDialect.class)
+@BootstrapServiceRegistry(integrators = SharedDriverManagerTypeCacheClearingIntegrator.class)
 @DomainModel(annotatedClasses = StructUpsertTest.Item.class)
 @SessionFactory
 class StructUpsertTest {
