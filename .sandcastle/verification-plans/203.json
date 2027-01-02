@@ -1,0 +1,15 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.boot.*",
+    "--tests",
+    "org.hibernate.orm.test.annotations.*",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "Check HHH-2562 package-scoped dynamic insert and update, SQL column inclusion, neighboring entities, custom SQL conflicts and annotation binding."
+}
