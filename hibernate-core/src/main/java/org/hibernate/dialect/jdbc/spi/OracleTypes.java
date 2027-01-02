@@ -6,6 +6,7 @@ package org.hibernate.dialect.jdbc.spi;
 public class OracleTypes {
 	public static final int CURSOR = -10;
 	public static final int JSON = 2016;
+	public static final int INTERVALDS = -104;
 
 	public static final int VECTOR = -105;
 	public static final int VECTOR_INT8 = -106;
