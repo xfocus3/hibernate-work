@@ -1,0 +1,13 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.mapping.UserTypeElementTargetTest",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "HHH-19499: Persist and reload a contributed numeric UserType through a scalar, an inferred collection and a collection with an explicit target. Check core formatting."
+}
