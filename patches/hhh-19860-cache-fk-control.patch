@@ -1,0 +1,130 @@
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/bytecode/enhancement/cache/NonWritableAssociationCacheTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/bytecode/enhancement/cache/NonWritableAssociationCacheTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/bytecode/enhancement/cache/NonWritableAssociationCacheTest.java
+@@ -0,0 +1,125 @@
++package org.hibernate.orm.test.bytecode.enhancement.cache;
++
++import jakarta.persistence.Cacheable;
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.JoinColumn;
++import jakarta.persistence.ManyToOne;
++import jakarta.persistence.Table;
++
++import org.hibernate.annotations.Cache;
++import org.hibernate.annotations.CacheConcurrencyStrategy;
++import org.hibernate.cfg.AvailableSettings;
++import org.hibernate.engine.spi.SelfDirtinessTracker;
++import org.hibernate.testing.bytecode.enhancement.extension.BytecodeEnhanced;
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.ServiceRegistry;
++import org.hibernate.testing.orm.junit.SessionFactory;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.hibernate.testing.orm.junit.Setting;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++@JiraKey("HHH-19860")
++@DomainModel(annotatedClasses = { NonWritableAssociationCacheTest.Product.class, NonWritableAssociationCacheTest.Category.class })
++@ServiceRegistry(settings = {
++		@Setting(name = AvailableSettings.USE_SECOND_LEVEL_CACHE, value = "true"),
++		@Setting(name = AvailableSettings.GENERATE_STATISTICS, value = "true")
++})
++@SessionFactory
++@BytecodeEnhanced(runNotEnhancedAsWell = true, testEnhancedClasses = NonWritableAssociationCacheTest.Product.class)
++public class NonWritableAssociationCacheTest {
++	@Entity(name = "Category")
++	public static class Category {
++		@Id int id;
++	}
++
++	@Entity(name = "Product")
++	@Table(name = "product_row")
++	@Cacheable
++	@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
++	public static class Product {
++		@Id int id;
++		@ManyToOne @JoinColumn(name = "fixed_fk", updatable = false)
++		Category fixed;
++		@ManyToOne @JoinColumn(name = "regular_fk")
++		Category regular;
++		void changeFixed(Category category) { fixed = category; }
++		void changeRegular(Category category) { regular = category; }
++	}
++
++	@BeforeEach
++	void prepare(SessionFactoryScope scope) {
++		scope.inTransaction( s -> {
++			Category first = new Category();
++			first.id = 1;
++			s.persist( first );
++			Category second = new Category();
++			second.id = 2;
++			s.persist( second );
++			Product p = new Product();
++			p.id = 3;
++			p.fixed = p.regular = first;
++			s.persist( p );
++		} );
++		scope.inTransaction( s -> assertEquals( 1, s.find( Product.class, 3 ).fixed.id ) );
++	}
++
++	@AfterEach
++	void cleanup(SessionFactoryScope scope) {
++		scope.getSessionFactory().getCache().evictAllRegions();
++		scope.getSessionFactory().getSchemaManager().truncate();
++	}
++
++	@Test void memoryOnly(SessionFactoryScope scope) { run( scope, false, false ); }
++	@Test void externalWrite(SessionFactoryScope scope) { run( scope, false, true ); }
++	@Test void writable(SessionFactoryScope scope) { run( scope, true, false ); }
++
++	private void run(SessionFactoryScope scope, boolean writable, boolean jdbc) {
++		var factory = scope.getSessionFactory();
++		var stats = factory.getStatistics();
++		stats.clear();
++		scope.inTransaction( s -> {
++			var p = s.find( Product.class, 3 );
++			var second = s.find( Category.class, 2 );
++			if ( writable ) {
++				p.changeRegular( second );
++			}
++			else {
++				p.changeFixed( second );
++			}
++			if ( jdbc ) {
++				s.doWork( conn -> {
++					try ( var st = conn.createStatement() ) {
++						assertEquals( 1, st.executeUpdate( "update product_row set fixed_fk=2 where id=3" ) );
++					}
++				} );
++			}
++		} );
++		long warm = stats.getSecondLevelCacheHitCount();
++		long updates = stats.getEntityUpdateCount();
++		stats.clear();
++		int cached = read( scope, writable );
++		long hits = stats.getSecondLevelCacheHitCount();
++		factory.getCache().evictAllRegions();
++		int fresh = read( scope, writable );
++		String state = "enhanced=" + SelfDirtinessTracker.class.isAssignableFrom( Product.class )
++				+ " writable=" + writable + " jdbc=" + jdbc + " warm=" + warm + " hits=" + hits
++				+ " updates=" + updates + " cached=" + cached + " fresh=" + fresh;
++		System.out.println( state );
++		assertEquals( 1L, warm, state );
++		assertEquals( writable || jdbc ? 2 : 1, fresh, state );
++		assertEquals( fresh, cached, state );
++	}
++
++	private int read(SessionFactoryScope scope, boolean writable) {
++		return scope.fromTransaction( s -> {
++			var p = s.find( Product.class, 3 );
++			return writable ? p.regular.id : p.fixed.id;
++		} );
++	}
++}
