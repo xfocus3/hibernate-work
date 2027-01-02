@@ -37,6 +37,7 @@ import org.hibernate.grammars.hql.HqlLexer;
 import org.hibernate.grammars.hql.HqlParser;
 import org.hibernate.grammars.hql.HqlParserBaseVisitor;
 import org.hibernate.internal.util.CharSequenceHelper;
+import org.hibernate.spi.NavigablePath;
 import org.hibernate.spi.Stack;
 import org.hibernate.spi.StandardStack;
 import org.hibernate.metamodel.CollectionClassification;
@@ -671,8 +672,8 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 		if ( setClauseContext != null ) {
 			processingState.getPathRegistry().registerByAliasOnly( conflictClause.getExcludedRoot() );
 			final var updateAction = conflictClause.onConflictDoUpdate();
-			for ( var assignmentContext : setClauseContext.assignment() ) {
-				updateAction.addAssignment( visitAssignment( assignmentContext ) );
+			for ( var assignment : visitSetClause( setClauseContext ) ) {
+				updateAction.addAssignment( assignment );
 			}
 			updateAction.where( visitWhereClause( conflictActionContext.whereClause() ) );
 		}
@@ -691,11 +692,8 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 			updateStatement.versioned( ctx.VERSIONED() != null );
 			//noinspection unchecked
 			updateStatement.setTarget( (JpaRoot<R>) visitEntityWithJoins( ctx.entityWithJoins() ) );
-			final var setClauseCtx = ctx.setClause();
-			for ( ParseTree subCtx : setClauseCtx.children ) {
-				if ( subCtx instanceof HqlParser.AssignmentContext assignmentContext ) {
-					updateStatement.applyAssignment( visitAssignment( assignmentContext ) );
-				}
+			for ( var assignment : visitSetClause( ctx.setClause() ) ) {
+				updateStatement.applyAssignment( assignment );
 			}
 
 			final var whereClauseContext = ctx.whereClause();
@@ -712,9 +710,52 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 	}
 
 	@Override
-	public SqmAssignment<?> visitAssignment(HqlParser.AssignmentContext ctx) {
-		//noinspection unchecked
-		final var targetPath = (SqmPath<Object>) consumeDomainPath( ctx.simplePath() );
+	public List<SqmAssignment<?>> visitSetClause(HqlParser.SetClauseContext ctx) {
+		final var assignments = new ArrayList<SqmAssignment<?>>();
+		// Retain the first position of each indexed target. A whole-array assignment can't be combined with it.
+		final var positions = new HashMap<NavigablePath, Integer>();
+		for ( var assignment : ctx.assignment() ) {
+			//noinspection unchecked
+			final var target = (SqmPath<Object>) consumeDomainPath( assignment.simplePath() );
+			final var path = target.getNavigablePath();
+			final boolean indexed = assignment.expression() != null;
+			final var previous = positions.putIfAbsent( path, indexed ? assignments.size() : -1 );
+			if ( previous != null && indexed != ( previous >= 0 ) ) {
+				throw new SemanticException( "Cannot assign both an array and its elements: " + path, query );
+			}
+			if ( !indexed ) {
+				assignments.add( new SqmAssignment<>( target, assignmentValue( assignment, target ) ) );
+			}
+			else if ( previous == null ) {
+				assignments.add( indexedAssignment( assignment, target, target ) );
+			}
+			else {
+				assignments.set( previous, indexedAssignment( assignment, target, assignments.get( previous ).getValue() ) );
+			}
+		}
+		return assignments;
+	}
+
+	private SqmAssignment<?> indexedAssignment(
+			HqlParser.AssignmentContext ctx, SqmPath<Object> target, SqmExpression<?> array) {
+		if ( getCreationOptions().useStrictJpaCompliance() ) {
+			throw new StrictJpaComplianceViolation( StrictJpaComplianceViolation.Type.HQL_COLLECTION_FUNCTION );
+		}
+		final var type = target.getExpressible();
+		if ( type == null || !( type.getSqmType() instanceof BasicPluralType<?, ?> ) ) {
+			throw new SemanticException( "Indexed assignment requires a basic array: " + target.getNavigablePath(), query );
+		}
+		final var arraySet = getFunctionDescriptor( "array_set" );
+		if ( arraySet == null ) {
+			throw new SemanticException( "The dialect does not support array_set()", query );
+		}
+		final var index = (SqmExpression<?>) ctx.expression().accept( this );
+		final var value = (SqmExpression<?>) ctx.expressionOrPredicate().accept( this );
+		return new SqmAssignment<>( target,
+				arraySet.generateSqmExpression( List.of( array, index, value ), null, queryEngine() ) );
+	}
+
+	private SqmExpression<?> assignmentValue(HqlParser.AssignmentContext ctx, SqmPath<?> targetPath) {
 		final String targetPathJavaType = targetPath.getJavaTypeName();
 		final boolean isEnum = targetPath.isEnum();
 		final var rightSide = ctx.expressionOrPredicate();
@@ -733,7 +774,7 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 		else {
 			value = (SqmExpression<?>) rightSide.accept( this );
 		}
-		return new SqmAssignment<>( targetPath, value );
+		return value;
 	}
 
 	@Override

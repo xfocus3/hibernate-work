@@ -1,12 +1,12 @@
 package org.hibernate.dialect.function.array;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.hibernate.metamodel.model.domain.ReturnableType;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.ast.spi.SqlAstNode;
-import org.hibernate.sql.ast.spi.query.expression.Expression;
 
 /**
  * HSQLDB array_set function.
@@ -22,19 +22,14 @@ public class HSQLArraySetFunction extends ArraySetUnnestFunction {
 			List<? extends SqlAstNode> sqlAstArguments,
 			ReturnableType<?> returnType,
 			SqlAstTranslator<?> walker) {
-		final Expression arrayExpression = (Expression) sqlAstArguments.get( 0 );
-		final Expression indexExpression = (Expression) sqlAstArguments.get( 1 );
-		final Expression elementExpression = (Expression) sqlAstArguments.get( 2 );
-		sqlAppender.append( "(select array_agg(case when i.idx=");
-		indexExpression.accept( walker );
-		sqlAppender.append(" then " );
-		elementExpression.accept( walker );
-		sqlAppender.append(" else t.val end) from unnest(sequence_array(1,greatest(cardinality(" );
-		arrayExpression.accept( walker );
-		sqlAppender.append( ")," );
-		indexExpression.accept( walker );
-		sqlAppender.append( "),1)) i(idx) left join unnest(" );
-		arrayExpression.accept( walker );
-		sqlAppender.append( ") with ordinality t(val, idx) on i.idx=t.idx)" );
+		// HSQLDB rejects a reference to the outer array in an aggregate expression.
+		final var positions = new ArrayList<SqlAstNode>();
+		sqlAppender.append( "array(select case" );
+		final var array = renderAssignments( sqlAppender, sqlAstArguments, positions, walker );
+		sqlAppender.append( " else t.val end from unnest(sequence_array(1," );
+		renderSize( sqlAppender, array, positions, walker );
+		sqlAppender.append( ",1)) i(idx) left join unnest(" );
+		array.accept( walker );
+		sqlAppender.append( ") with ordinality t(val, idx) on i.idx=t.idx order by i.idx)" );
 	}
 }

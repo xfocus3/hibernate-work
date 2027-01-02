@@ -1,9 +1,11 @@
 package org.hibernate.dialect.function.array;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.hibernate.metamodel.model.domain.ReturnableType;
 import org.hibernate.query.sqm.function.AbstractSqmSelfRenderingFunctionDescriptor;
+import org.hibernate.query.sqm.function.SelfRenderingFunctionSqlAstExpression;
 import org.hibernate.query.sqm.produce.function.ArgumentTypesValidator;
 import org.hibernate.query.sqm.produce.function.StandardArgumentsValidators;
 import org.hibernate.query.sqm.produce.function.StandardFunctionArgumentTypeResolvers;
@@ -42,19 +44,63 @@ public class ArraySetUnnestFunction extends AbstractSqmSelfRenderingFunctionDesc
 			List<? extends SqlAstNode> sqlAstArguments,
 			ReturnableType<?> returnType,
 			SqlAstTranslator<?> walker) {
-		final Expression arrayExpression = (Expression) sqlAstArguments.get( 0 );
-		final Expression indexExpression = (Expression) sqlAstArguments.get( 1 );
-		final Expression elementExpression = (Expression) sqlAstArguments.get( 2 );
-		sqlAppender.append( "(select array_agg(case when i.idx=");
-		indexExpression.accept( walker );
-		sqlAppender.append(" then " );
-		elementExpression.accept( walker );
-		sqlAppender.append(" else t.val end) from generate_series(1,greatest(coalesce(cardinality(" );
-		arrayExpression.accept( walker );
-		sqlAppender.append( "),0)," );
-		indexExpression.accept( walker );
-		sqlAppender.append( ")) i(idx) left join unnest(" );
-		arrayExpression.accept( walker );
+		final var positions = new ArrayList<SqlAstNode>();
+		sqlAppender.append( "(select array_agg(case" );
+		final var array = renderAssignments( sqlAppender, sqlAstArguments, positions, walker );
+		sqlAppender.append( " else t.val end order by i.idx) from " );
+		renderRange( sqlAppender, array, positions, walker );
+		sqlAppender.append( " i(idx) left join unnest(" );
+		array.accept( walker );
 		sqlAppender.append( ") with ordinality t(val, idx) on i.idx=t.idx)" );
+	}
+
+	void renderRange(
+			SqlAppender sqlAppender,
+			Expression array,
+			List<SqlAstNode> positions,
+			SqlAstTranslator<?> walker) {
+		sqlAppender.append( "generate_series(1," );
+		renderSize( sqlAppender, array, positions, walker );
+		sqlAppender.append( ')' );
+	}
+
+	// Render the original array only, not a nested subquery for every occurrence of its input.
+	// Checking the outermost call first lets the last assignment win for a repeated position.
+	final Expression renderAssignments(
+			SqlAppender sqlAppender,
+			List<? extends SqlAstNode> arguments,
+			List<SqlAstNode> positions,
+			SqlAstTranslator<?> walker) {
+		while ( true ) {
+			final var position = arguments.get( 1 );
+			positions.add( position );
+			sqlAppender.append( " when i.idx=" );
+			position.accept( walker );
+			sqlAppender.append( " then " );
+			arguments.get( 2 ).accept( walker );
+			final var array = (Expression) arguments.get( 0 );
+			if ( array instanceof SelfRenderingFunctionSqlAstExpression<?> nested
+					&& nested.getFunctionRenderer() == this ) {
+				arguments = nested.getArguments();
+			}
+			else {
+				return array;
+			}
+		}
+	}
+
+	static void renderSize(
+			SqlAppender sqlAppender,
+			Expression array,
+			List<SqlAstNode> positions,
+			SqlAstTranslator<?> walker) {
+		sqlAppender.append( "greatest(coalesce(cardinality(" );
+		array.accept( walker );
+		sqlAppender.append( "),0)" );
+		for ( var position : positions ) {
+			sqlAppender.append( ',' );
+			position.accept( walker );
+		}
+		sqlAppender.append( ')' );
 	}
 }

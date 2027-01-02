@@ -1,12 +1,12 @@
 package org.hibernate.dialect.function.array;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.hibernate.metamodel.model.domain.ReturnableType;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.ast.spi.SqlAstNode;
-import org.hibernate.sql.ast.spi.query.expression.Expression;
 
 /**
  * H2 requires a very special emulation, because {@code unnest} is pretty much useless,
@@ -27,27 +27,18 @@ public class H2ArraySetFunction extends ArraySetUnnestFunction {
 			List<? extends SqlAstNode> sqlAstArguments,
 			ReturnableType<?> returnType,
 			SqlAstTranslator<?> walker) {
-		final Expression arrayExpression = (Expression) sqlAstArguments.get( 0 );
-		final Expression indexExpression = (Expression) sqlAstArguments.get( 1 );
-		final Expression elementExpression = (Expression) sqlAstArguments.get( 2 );
-		sqlAppender.append( "(select array_agg(case when i.idx=");
-		indexExpression.accept( walker );
-		sqlAppender.append(" then " );
-		elementExpression.accept( walker );
-		sqlAppender.append(" when " );
-		arrayExpression.accept( walker );
-		sqlAppender.append(" is not null and i.idx<=cardinality(");
-		arrayExpression.accept( walker );
-		sqlAppender.append(") then ");
-		arrayExpression.accept( walker );
-		sqlAppender.append("[i.idx] end) from system_range(1," );
+		final var positions = new ArrayList<SqlAstNode>();
+		// Like array_agg, return null if the range has no rows.
+		sqlAppender.append( "nullif(array(select case" );
+		final var array = renderAssignments( sqlAppender, sqlAstArguments, positions, walker );
+		sqlAppender.append( " when i.idx<=cardinality(" );
+		array.accept( walker );
+		sqlAppender.append( ") then " );
+		array.accept( walker );
+		sqlAppender.append( "[i.idx] end from system_range(1," );
 		sqlAppender.append( Integer.toString( maximumArraySize ) );
-		sqlAppender.append( ") i(idx) where i.idx<=greatest(case when ");
-		arrayExpression.accept( walker );
-		sqlAppender.append(" is not null then cardinality(" );
-		arrayExpression.accept( walker );
-		sqlAppender.append( ") else 0 end," );
-		indexExpression.accept( walker );
-		sqlAppender.append( "))" );
+		sqlAppender.append( ") i(idx) where i.idx<=" );
+		renderSize( sqlAppender, array, positions, walker );
+		sqlAppender.append( " order by i.idx),array[])" );
 	}
 }
