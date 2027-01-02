@@ -97,7 +97,7 @@ public class ComponentType extends AbstractType
 		for ( var property : component.getProperties() ) {
 			this.propertyNames[i] = property.getName();
 			this.propertyTypes[i] = property.getValue().getType();
-			if ( propertyTypes[i] instanceof EntityType association && association.getRHSUniqueKeyPropertyName() != null
+			if ( propertyTypes[i] instanceof EntityType
 					|| propertyTypes[i] instanceof ComponentType nested && nested.canUseForeignKeyForComparison() ) {
 				canUseForeignKeyForComparison = true;
 			}
@@ -142,7 +142,7 @@ public class ComponentType extends AbstractType
 	// still be uninitialized. Otherwise let EntityType read its unique key.
 	public @Nullable Object[] getLoadingIdentifierValues(Object id, SharedSessionContractImplementor session) {
 		final var context = session.getPersistenceContextInternal();
-		return context.hasLoadContext() && !context.getLoadContexts().isLoadingFinished()
+		return context.hasLoadContext() && context.getLoadContexts().hasIdentifierForeignKeys()
 				? getLoadingIdentifierValues( id, context.getLoadContexts() )
 				: null;
 	}
@@ -157,6 +157,18 @@ public class ComponentType extends AbstractType
 						association.getRHSUniqueKeyPropertyName(),
 						getPropertyValue( id, i )
 				);
+			}
+			else if ( type instanceof EntityType association && association.isReferenceToPrimaryKey() ) {
+				// The referenced entity's own id may contain an association by unique key.
+				final var factory = loads.getPersistenceContext().getSession().getFactory();
+				final var persister = association.getAssociatedEntityPersister( factory );
+				if ( !( persister.getIdentifierType() instanceof ComponentType nested )
+						|| !nested.canUseForeignKeyForComparison() ) {
+					continue;
+				}
+				final Object target = getPropertyValue( id, i );
+				final Object nestedId = target == null ? null : EntityType.getId( target, persister );
+				key = nestedId == null ? null : nested.getLoadingIdentifierValues( nestedId, loads );
 			}
 			else if ( type instanceof ComponentType nested && nested.canUseForeignKeyForComparison() ) {
 				key = nested.getLoadingIdentifierValues( getPropertyValue( id, i ), loads );
