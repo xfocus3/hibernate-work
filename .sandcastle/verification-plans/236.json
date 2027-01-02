@@ -1,0 +1,20 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.mapping.converted.*",
+    "--tests",
+    "org.hibernate.orm.test.mapping.converter.*",
+    "--tests",
+    "org.hibernate.orm.test.converter.*",
+    "--tests",
+    "org.hibernate.orm.test.jpa.convert.*",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks",
+    "--info"
+  ],
+  "reason": "HHH-19761: Check managed and detached updates of two generic token types, null reassignment, independent mutable copies, HQL binding, related converter suites and core formatting."
+}
