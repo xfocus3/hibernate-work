@@ -13,6 +13,7 @@ import org.hibernate.LockMode;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.loader.internal.AliasConstantsHelper;
 import org.hibernate.metamodel.mapping.CollectionPart;
+import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
@@ -362,8 +363,11 @@ public class ResultSetMappingProcessor implements SQLQueryParser.ParserContext {
 					asList( columnAliases ),
 					new HashMap<>()
 			);
+			final var embeddable = (EmbeddableValuedModelPart) fetchable;
+			final var subtypes = componentType.getSubtypes();
 			int aliasIndex = 0;
-			for ( var type : componentType.getSubtypes() ) {
+			for ( int i = 0; i < subtypes.length; i++ ) {
+				final var type = subtypes[i];
 				final int columnSpan = type.getColumnSpan( loadable.getFactory().getRuntimeMetamodels() );
 				addFetchBuilder(
 						suffix,
@@ -371,7 +375,7 @@ public class ResultSetMappingProcessor implements SQLQueryParser.ParserContext {
 						fetchBuilder,
 						tableAlias,
 						identifierAliases,
-						fetchable,
+						embeddable.getFetchable( i ),
 						slice( columnAliases, aliasIndex, columnSpan ),
 						type
 				);
