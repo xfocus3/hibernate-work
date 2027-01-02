@@ -1,0 +1,15 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.temporal.audit.*",
+    "--tests",
+    "org.hibernate.orm.test.mapping.onetoone.*",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "HHH-21540: Check inverse audit history, repeated join-table roles and one-to-one mappings."
+}
