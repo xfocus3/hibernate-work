@@ -3,6 +3,7 @@ package org.hibernate.annotations;
 import java.lang.annotation.Retention;
 import java.lang.annotation.Target;
 
+import static java.lang.annotation.ElementType.PACKAGE;
 import static java.lang.annotation.ElementType.TYPE;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
 
@@ -10,6 +11,9 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * Specifies that SQL {@code insert} statements for the annotated entity
  * are generated dynamically, and only include the columns to which a
  * non-null value must be assigned.
+ * <p>
+ * When applied to a package, this annotation applies to all entities
+ * in that package, but not to entities in subpackages.
  * <p>
  * This might result in improved performance if an entity is likely to
  * have many null attributes when it is first made persistent. However,
@@ -41,7 +45,7 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * @see ColumnDefault
  * @see Generated
  */
-@Target( TYPE )
+@Target({ TYPE, PACKAGE })
 @Retention( RUNTIME )
 public @interface DynamicInsert {
 }
