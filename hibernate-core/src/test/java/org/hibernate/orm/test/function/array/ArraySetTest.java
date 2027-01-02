@@ -119,6 +119,19 @@ public class ArraySetTest {
 
 	@Test
 	@JiraKey("HHH-18082")
+	public void testIndexedReadParameters(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertEquals( 1, session.createMutationQuery( """
+					update EntityWithArrays e set e.theArray[1] = e.theArray[:source], e.theArray[3] = e.theArray[:missing]
+					where e.id = 2
+					""" ).setParameter( "source", 3 ).setParameter( "missing", 100 ).executeUpdate() );
+		} );
+		scope.inTransaction( session -> assertArrayEquals( new String[] { "def", null, null },
+				session.find( EntityWithArrays.class, 2L ).getTheArray() ) );
+	}
+
+	@Test
+	@JiraKey("HHH-18082")
 	public void testIndexedSingle(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			assertEquals( 1, session.createMutationQuery(
