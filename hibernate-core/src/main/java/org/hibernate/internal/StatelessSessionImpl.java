@@ -83,7 +83,6 @@ import org.hibernate.internal.find.StatelessLoadAccessContext;
 import org.hibernate.internal.util.OptionsHelper;
 import org.hibernate.jpa.event.spi.CallbackType;
 import org.hibernate.loader.ast.internal.LoaderHelper;
-import org.hibernate.loader.ast.spi.CascadingFetchProfile;
 import org.hibernate.loader.internal.CacheLoadHelper;
 import org.hibernate.metamodel.mapping.SingularAttributeMapping;
 import org.hibernate.persister.collection.CollectionPersister;
@@ -1418,12 +1417,7 @@ public class StatelessSessionImpl
 			cache.evict( cacheKey );
 		} );
 
-		final Object result =
-				getLoadQueryInfluencers()
-						// TODO: This is wrong. StatelessSession is not supposed
-						//       to be affected by cascade = REFRESH. Fix in H8.
-						.fromInternalFetchProfile( CascadingFetchProfile.REFRESH,
-								() -> persister.load( id, entity, getNullSafeLockMode( lockMode ), this ) );
+		final Object result = persister.load( id, entity, getNullSafeLockMode( lockMode ), this );
 		UnresolvableObjectException.throwIfNull( result, id, persister.getEntityName() );
 		if ( temporaryPersistenceContext.isLoadFinished() ) {
 			temporaryPersistenceContext.clear();
