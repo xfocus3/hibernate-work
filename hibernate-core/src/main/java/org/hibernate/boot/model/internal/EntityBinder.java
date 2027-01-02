@@ -1395,8 +1395,10 @@ public class EntityBinder {
 
 	private void bindRowManagement() {
 		final var modelsContext = modelsContext();
-		final var dynamicInsert = annotatedClass.hasAnnotationUsage( DynamicInsert.class, modelsContext );
-		final var dynamicUpdate = annotatedClass.hasAnnotationUsage( DynamicUpdate.class, modelsContext );
+		final var dynamicInsert = annotatedClass.hasAnnotationUsage( DynamicInsert.class, modelsContext )
+				|| extractFromPackage( DynamicInsert.class, annotatedClass, context ) != null;
+		final var dynamicUpdate = annotatedClass.hasAnnotationUsage( DynamicUpdate.class, modelsContext )
+				|| extractFromPackage( DynamicUpdate.class, annotatedClass, context ) != null;
 		persistentClass.setDynamicInsert( dynamicInsert );
 		persistentClass.setDynamicUpdate( dynamicUpdate );
 
