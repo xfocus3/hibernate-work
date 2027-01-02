@@ -399,7 +399,7 @@ public abstract class EntityType extends AbstractType implements AssociationType
 		return persister.getPropertyValue( implementation, uniqueKeyPropertyName );
 	}
 
-	private static Object getId(Object entity, EntityPersister persister) {
+	static Object getId(Object entity, EntityPersister persister) {
 		final var lazyInitializer = extractLazyInitializer( entity );
 		if ( lazyInitializer != null ) {
 			return lazyInitializer.getInternalIdentifier();
