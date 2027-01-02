@@ -1,9 +1,9 @@
-diff --git a/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/ProjectionOrderTest.java b/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/ProjectionOrderTest.java
+diff --git a/tooling/metamodel-generator/src/jakartaData/java/org/hibernate/processor/test/data/hhh20222/ProjectionOrderTest.java b/tooling/metamodel-generator/src/jakartaData/java/org/hibernate/processor/test/data/hhh20222/ProjectionOrderTest.java
 new file mode 100644
 --- /dev/null
-+++ b/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/ProjectionOrderTest.java
++++ b/tooling/metamodel-generator/src/jakartaData/java/org/hibernate/processor/test/data/hhh20222/ProjectionOrderTest.java
 @@ -0,0 +1,35 @@
-+package org.hibernate.processor.test.dao;
++package org.hibernate.processor.test.data.hhh20222;
 +
 +import org.hibernate.processor.test.util.CompilationTest;
 +import org.hibernate.processor.test.util.WithClasses;
@@ -38,12 +38,12 @@ new file mode 100644
 +		assertTrue( source.contains( "Book.class, \"title\"" ) || source.toLowerCase().contains( "order by" ), source );
 +	}
 +}
-diff --git a/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/OrderedBooks.java b/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/OrderedBooks.java
+diff --git a/tooling/metamodel-generator/src/jakartaData/java/org/hibernate/processor/test/data/hhh20222/OrderedBooks.java b/tooling/metamodel-generator/src/jakartaData/java/org/hibernate/processor/test/data/hhh20222/OrderedBooks.java
 new file mode 100644
 --- /dev/null
-+++ b/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/OrderedBooks.java
++++ b/tooling/metamodel-generator/src/jakartaData/java/org/hibernate/processor/test/data/hhh20222/OrderedBooks.java
 @@ -0,0 +1,15 @@
-+package org.hibernate.processor.test.dao;
++package org.hibernate.processor.test.data.hhh20222;
 +
 +import java.util.List;
 +
@@ -58,12 +58,12 @@ new file mode 100644
 +	@OrderBy("title")
 +	List<Book> ordered();
 +}
-diff --git a/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/OrderedTitles.java b/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/OrderedTitles.java
+diff --git a/tooling/metamodel-generator/src/jakartaData/java/org/hibernate/processor/test/data/hhh20222/OrderedTitles.java b/tooling/metamodel-generator/src/jakartaData/java/org/hibernate/processor/test/data/hhh20222/OrderedTitles.java
 new file mode 100644
 --- /dev/null
-+++ b/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/OrderedTitles.java
++++ b/tooling/metamodel-generator/src/jakartaData/java/org/hibernate/processor/test/data/hhh20222/OrderedTitles.java
 @@ -0,0 +1,15 @@
-+package org.hibernate.processor.test.dao;
++package org.hibernate.processor.test.data.hhh20222;
 +
 +import java.util.List;
 +
@@ -78,12 +78,12 @@ new file mode 100644
 +	@OrderBy("title")
 +	List<String> ordered();
 +}
-diff --git a/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/OrderedTitlesWithoutPrimary.java b/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/OrderedTitlesWithoutPrimary.java
+diff --git a/tooling/metamodel-generator/src/jakartaData/java/org/hibernate/processor/test/data/hhh20222/OrderedTitlesWithoutPrimary.java b/tooling/metamodel-generator/src/jakartaData/java/org/hibernate/processor/test/data/hhh20222/OrderedTitlesWithoutPrimary.java
 new file mode 100644
 --- /dev/null
-+++ b/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/OrderedTitlesWithoutPrimary.java
++++ b/tooling/metamodel-generator/src/jakartaData/java/org/hibernate/processor/test/data/hhh20222/OrderedTitlesWithoutPrimary.java
 @@ -0,0 +1,15 @@
-+package org.hibernate.processor.test.dao;
++package org.hibernate.processor.test.data.hhh20222;
 +
 +import java.util.List;
 +
@@ -97,4 +97,19 @@ new file mode 100644
 +	@Query("select b.title from Book b")
 +	@OrderBy("title")
 +	List<String> ordered();
++}
+diff --git a/tooling/metamodel-generator/src/jakartaData/java/org/hibernate/processor/test/data/hhh20222/Book.java b/tooling/metamodel-generator/src/jakartaData/java/org/hibernate/processor/test/data/hhh20222/Book.java
+new file mode 100644
+--- /dev/null
++++ b/tooling/metamodel-generator/src/jakartaData/java/org/hibernate/processor/test/data/hhh20222/Book.java
+@@ -0,0 +1,10 @@
++package org.hibernate.processor.test.data.hhh20222;
++
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++
++@Entity
++public class Book {
++	@Id String isbn;
++	String title;
 +}
