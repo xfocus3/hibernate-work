@@ -64,7 +64,7 @@ setClause
  * An assignment to an entity attribute in an 'update' statement
  */
 assignment
-	: simplePath EQUAL expressionOrPredicate
+	: simplePath (LEFT_BRACKET expression RIGHT_BRACKET)? EQUAL expressionOrPredicate
 	;
 
 /**
