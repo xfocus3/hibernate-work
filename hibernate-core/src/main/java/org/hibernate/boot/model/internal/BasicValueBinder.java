@@ -41,6 +41,7 @@ import org.hibernate.models.spi.ModelsContext;
 import org.hibernate.models.spi.TypeDetails;
 import org.hibernate.resource.beans.internal.FallbackBeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
+import org.hibernate.type.CustomType;
 import org.hibernate.type.descriptor.java.BasicJavaType;
 import org.hibernate.type.descriptor.java.Immutability;
 import org.hibernate.type.descriptor.java.ImmutableMutabilityPlan;
@@ -744,6 +745,11 @@ public class BasicValueBinder implements JdbcTypeIndicators {
 					final var originalResult = original.apply( typeConfiguration );
 					if ( originalResult != null ) {
 						return originalResult;
+					}
+					else if ( targetClassDetails == javaType
+							&& typeConfiguration.getBasicTypeRegistry().getRegisteredType( targetClassDetails ) instanceof CustomType<?> ) {
+						// Let implicit resolution retain the contributed UserType and its JDBC binder.
+						return null;
 					}
 					else {
 						return (BasicJavaType<?>)
