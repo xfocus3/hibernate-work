@@ -1,0 +1,12 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-processor:jakartaDataTest",
+    "hibernate-processor:dataIntegrationTest",
+    "-Pdb=h2",
+    ":hibernate-processor:formatChecks"
+  ],
+  "reason": "HHH-20222: Exercise the Jakarta Data annotation processor and generated repositories, including entity and scalar ordering, argument binding and explicit ordering. Check processor formatting."
+}
