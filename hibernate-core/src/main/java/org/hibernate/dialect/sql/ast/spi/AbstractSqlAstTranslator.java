@@ -2961,9 +2961,21 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 			else if ( !conflictClause.getConstraintColumnNames().isEmpty() ) {
 				char separator = '(';
-				for ( String columnName : conflictClause.getConstraintColumnNames() ) {
+				final var columns = conflictClause.getConstraintColumns();
+				final var names = conflictClause.getConstraintColumnNames();
+				for ( int i = 0; i < names.size(); i++ ) {
 					appendSql( separator );
-					appendSql( columnName );
+					final var column = columns.isEmpty() ? null : columns.get( i );
+					final var path = column == null ? null : column.getSelectablePath();
+					if ( path != null && path.getParent() != null && column.getValueTransformer() != null ) {
+						// An aggregate field is an index expression, not a column of the target table.
+						appendSql( OPEN_PARENTHESIS );
+						renderColumnRead( column, null );
+						appendSql( CLOSE_PARENTHESIS );
+					}
+					else {
+						appendSql( names.get( i ) );
+					}
 					separator = ',';
 				}
 				appendSql( ')' );

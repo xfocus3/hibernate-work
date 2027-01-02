@@ -1672,12 +1672,10 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			return null;
 		}
 		final var constraintAttributes = sqmConflictClause.getConstraintPaths();
-		final List<String> constraintColumnNames = new ArrayList<>( constraintAttributes.size() );
+		final List<ColumnReference> constraintColumns = new ArrayList<>( constraintAttributes.size() );
 		for ( var constraintAttribute : constraintAttributes ) {
 			final var assignable = ( (Assignable) visitWithRequiredResult( constraintAttribute ) );
-			for ( var columnReference : assignable.getColumnReferences() ) {
-				constraintColumnNames.add( columnReference.getSelectableName() );
-			}
+			constraintColumns.addAll( assignable.getColumnReferences() );
 		}
 		final var updateAction = sqmConflictClause.getConflictAction();
 		final List<Assignment> assignments;
@@ -1703,7 +1701,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			predicate = whereClause == null ? null : visitWhereClause( whereClause.getPredicate() );
 		}
 
-		return new ConflictClause( sqmConflictClause.getConstraintName(), constraintColumnNames, assignments, predicate );
+		return ConflictClause.fromColumns( sqmConflictClause.getConstraintName(), constraintColumns, assignments, predicate );
 	}
 
 	@Internal
