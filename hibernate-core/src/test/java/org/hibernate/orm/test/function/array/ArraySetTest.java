@@ -50,6 +50,59 @@ public class ArraySetTest {
 	}
 
 	@Test
+	public void testIsolateRange(SessionFactoryScope scope) {
+		checkNative( scope, "the_array = (select array_agg(case i.idx when 1 then 'one' when 2 then 'two' else 'def' end order by i.idx) from system_range(1,3) i(idx))", "two" );
+	}
+
+	@Test
+	public void testIsolateCardinality(SessionFactoryScope scope) {
+		checkNative( scope, "the_array = (select array_agg(case i.idx when 1 then 'one' when 2 then 'two' else 'def' end order by i.idx) from system_range(1,5) i(idx) where i.idx <= cardinality(the_array))", "two" );
+	}
+
+	@Test
+	public void testIsolateColumn(SessionFactoryScope scope) {
+		checkNative( scope, "the_array = (select array_agg(case i.idx when 1 then 'one' when 2 then 'two' else the_array[i.idx] end order by i.idx) from system_range(1,3) i(idx))", "two" );
+	}
+
+	@Test
+	public void testIsolateQualifiedColumn(SessionFactoryScope scope) {
+		checkNative( scope, "the_array = (select array_agg(case i.idx when 1 then 'one' when 2 then 'two' else EntityWithArrays.the_array[i.idx] end order by i.idx) from system_range(1,3) i(idx))", "two" );
+	}
+
+	@Test
+	public void testIsolateConstructor(SessionFactoryScope scope) {
+		checkNative( scope, "the_array = array(select case i.idx when 1 then 'one' when 2 then 'two' else the_array[i.idx] end from system_range(1,3) i(idx) order by i.idx)", "two" );
+	}
+
+	@Test
+	public void testIsolateBoundConstructor(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final int updated = session.createNativeMutationQuery( """
+					update EntityWithArrays set the_array = array(
+					    select case when i.idx = cast(:position as integer) then cast(:second as varchar)
+					                when i.idx = 1 then cast(:first as varchar)
+					                when i.idx <= cardinality(the_array) then the_array[i.idx]
+					           end
+					    from system_range(1, 1000) i(idx)
+					    where i.idx <= greatest(coalesce(cardinality(the_array), 0), 1, cast(:position as integer))
+					    order by i.idx
+					)
+					""" )
+					.setParameter( "position", 4 )
+					.setParameter( "first", "one" )
+					.setParameter( "second", "two" )
+					.executeUpdate();
+			assertEquals( 3, updated );
+		} );
+		scope.inTransaction( session -> {
+			final String[] sparse = { "one", null, null, "two" };
+			assertArrayEquals( sparse, session.find( EntityWithArrays.class, 1L ).getTheArray() );
+			assertArrayEquals( new String[] { "one", null, "def", "two" }, session.find( EntityWithArrays.class, 2L ).getTheArray() );
+			assertArrayEquals( sparse, session.find( EntityWithArrays.class, 3L ).getTheArray() );
+		} );
+	}
+
+	@Test
 	public void testFlatAdjacent(SessionFactoryScope scope) {
 		checkFlat( scope, 2, new String[] { "one", "two" }, new String[] { "one", "two", "def" } );
 	}
