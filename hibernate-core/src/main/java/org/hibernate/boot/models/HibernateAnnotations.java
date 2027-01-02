@@ -347,13 +347,13 @@ public interface HibernateAnnotations {
 	CompleteAnnotationDescriptor<DynamicInsert, DynamicInsertAnnotation> DYNAMIC_INSERT = new CompleteAnnotationDescriptor<>(
 			DynamicInsert.class,
 			DynamicInsertAnnotation.class,
-			EnumSet.of( Kind.CLASS ),
+			EnumSet.of( Kind.CLASS, Kind.PACKAGE ),
 			false
 	);
 	CompleteAnnotationDescriptor<DynamicUpdate, DynamicUpdateAnnotation> DYNAMIC_UPDATE = new CompleteAnnotationDescriptor<>(
 			DynamicUpdate.class,
 			DynamicUpdateAnnotation.class,
-			EnumSet.of( Kind.CLASS ),
+			EnumSet.of( Kind.CLASS, Kind.PACKAGE ),
 			false
 	);
 	CompleteAnnotationDescriptor<EmbeddableInstantiator, EmbeddableInstantiatorAnnotation> EMBEDDABLE_INSTANTIATOR = new CompleteAnnotationDescriptor<>(
