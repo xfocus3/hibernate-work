@@ -24,6 +24,7 @@ import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.type.TypeHelper;
 
 import static org.hibernate.engine.internal.Versioning.getVersion;
+import static org.hibernate.engine.internal.Versioning.setVersion;
 
 /**
  * A base class for entity insert actions.
@@ -95,7 +96,10 @@ public abstract class AbstractEntityInsertAction extends EntityAction {
 	private void copyStateFromEntity(@Nonnull SharedSessionContractImplementor session) {
 		final var persister = getPersister();
 		final Object[] currentState = persister.getValues( getInstance() );
+		// A queued update may already have written its next version to the entity.
+		final Object insertVersion = getVersion( state, persister );
 		System.arraycopy( currentState, 0, state, 0, state.length );
+		setVersion( state, insertVersion, persister );
 		areTransientReferencesNullified = false;
 		nullifyTransientReferencesIfNotAlready();
 		TypeHelper.deepCopy(
