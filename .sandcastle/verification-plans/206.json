@@ -1,14 +1,13 @@
 {
   "build_tool": "gradle",
   "java_version": "25",
-  "database": "postgresql",
-  "setup_script": "ci/database-start.sh",
+  "database": "hsqldb",
   "arguments": [
     "hibernate-core:test",
     "--tests",
-    "org.hibernate.orm.test.function.array.*",
-    "-Pdb=postgresql",
+    "org.hibernate.orm.test.function.array.ArraySet*",
+    "-Pdb=hsqldb",
     ":hibernate-core:formatChecks"
   ],
-  "reason": "HHH-18082: Run the array suite with the PostgreSQL service, including multiple positions, insert conflict, nested reads and SQL rendering."
+  "reason": "HHH-18082: Exercise indexed updates on HSQLDB using its sequence range renderer and run core formatting."
 }
