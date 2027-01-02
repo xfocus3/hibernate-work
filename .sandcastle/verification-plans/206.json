@@ -7,7 +7,8 @@
     "--tests",
     "org.hibernate.orm.test.function.array.ArraySet*",
     "-Pdb=hsqldb",
-    ":hibernate-core:formatChecks"
+    ":hibernate-core:formatChecks",
+    "--info"
   ],
-  "reason": "HHH-18082: Exercise indexed updates on HSQLDB using its sequence range renderer and run core formatting."
+  "reason": "HHH-18082: Capture the HSQLDB SQL error for the nested array read and indexed swap alongside the passing controls."
 }
