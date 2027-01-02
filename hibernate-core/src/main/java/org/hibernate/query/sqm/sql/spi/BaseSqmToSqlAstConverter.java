@@ -6995,6 +6995,12 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			return determineValueMapping( getSqmParameter( sqmExpression ) );
 		}
 
+		// A basic function path, for example an indexed array read, has no owning model part.
+		if ( sqmExpression instanceof SqmFunctionPath<?> functionPath
+				&& functionPath.getFunction().getNodeType() instanceof BasicType<?> ) {
+			return determineValueMapping( functionPath.getFunction(), fromClauseIndex );
+		}
+
 		if ( sqmExpression instanceof SqmPath ) {
 //			LOG.tracef( "Determining mapping-model type for SqmPath: %s ", sqmExpression );
 			final var mappingModelExpressible =
