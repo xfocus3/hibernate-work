@@ -24,11 +24,11 @@ class PackageDynamicSqlTest {
 	@Test
 	void packageScope(DomainModelScope scope) {
 		final var outside = scope.getEntityBinding( BasicEntity.class );
-		assertFalse( outside.isDynamicInsert() );
-		assertFalse( outside.isDynamicUpdate() );
+		assertFalse( outside.useDynamicInsert() );
+		assertFalse( outside.useDynamicUpdate() );
 		final var book = scope.getEntityBinding( Book.class );
-		assertTrue( book.isDynamicInsert() );
-		assertTrue( book.isDynamicUpdate() );
+		assertTrue( book.useDynamicInsert() );
+		assertTrue( book.useDynamicUpdate() );
 	}
 
 	@Test
