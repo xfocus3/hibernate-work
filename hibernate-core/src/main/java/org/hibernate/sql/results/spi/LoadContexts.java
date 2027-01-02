@@ -123,15 +123,17 @@ public class LoadContexts {
 	 * by entity instance identity, without initializing a proxy.
 	 *
 	 * @return the value from the row, or {@code null} if no value is
-	 *         registered or the target is an uninitialized proxy
+	 *         registered for this instance
 	 * @see #registerIdentifierForeignKey(String, Object, Object)
 	 * @since 8.1
 	 */
 	public @Nullable Object getIdentifierForeignKey(String property, @Nullable Object target) {
 		final var values = identifierForeignKeys == null ? null : identifierForeignKeys.get( property );
-		return values != null && target != null && Hibernate.isInitialized( target )
-				? values.get( Hibernate.unproxy( target ) )
-				: null;
+		if ( values == null || target == null ) {
+			return null;
+		}
+		// An enhanced reference is itself the registered instance, even before initialization.
+		return values.get( Hibernate.isInitialized( target ) ? Hibernate.unproxy( target ) : target );
 	}
 
 	/**
