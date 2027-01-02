@@ -5,10 +5,10 @@
   "arguments": [
     "hibernate-core:test",
     "--tests",
-    "org.hibernate.orm.test.function.array.ArraySet*",
+    "org.hibernate.orm.test.function.array.*",
     "-Pdb=hsqldb",
     ":hibernate-core:formatChecks",
     "--info"
   ],
-  "reason": "HHH-18082: Capture the HSQLDB SQL error for the nested array read and indexed swap alongside the passing controls."
+  "reason": "HHH-18082: Check all HSQLDB array operations, including null, out-of-bounds, indexed reads and assignments."
 }
