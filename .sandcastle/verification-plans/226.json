@@ -1,0 +1,16 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.query.sql.*",
+    "--tests",
+    "org.hibernate.orm.test.sql.*",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks",
+    "--info"
+  ],
+  "reason": "HHH-19304: Verify embedded associations in native wildcard results with both alias APIs, a plain native selection, related SQL tests and formatting."
+}
