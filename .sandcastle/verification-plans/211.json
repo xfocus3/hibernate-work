@@ -1,0 +1,19 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.annotations.derivedidentities.*",
+    "--tests",
+    "org.hibernate.orm.test.propertyref.*",
+    "--tests",
+    "org.hibernate.orm.test.compositefk.*",
+    "--tests",
+    "org.hibernate.orm.test.idclass.*",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "HHH-21557: Verify primary-key traversal through nested composite identifiers with unique-key, derived-identity, composite foreign-key and IdClass controls."
+}
