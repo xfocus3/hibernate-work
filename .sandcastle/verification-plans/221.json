@@ -1,0 +1,15 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "postgresql",
+  "setup_script": "ci/database-start.sh",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.mapping.embeddable.StructConflictTargetTest",
+    "-Pdb=postgresql",
+    ":hibernate-core:formatChecks",
+    "--info"
+  ],
+  "reason": "Compare HQL and native conflict targets against the same PostgreSQL composite field index. Check primary key and whole-address targets and core formatting."
+}
