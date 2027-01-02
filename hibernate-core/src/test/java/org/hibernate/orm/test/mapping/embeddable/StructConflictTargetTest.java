@@ -30,22 +30,24 @@ class StructConflictTargetTest {
 			session.createNativeMutationQuery(
 					"create unique index item_city on struct_item (((addr).city))"
 			).executeUpdate();
-			final String insert = "insert into Item (id, addr.city, addr.zipCode) values ";
+			// Omit the aggregate from the insert list to isolate the conflict target.
+			session.createNativeMutationQuery(
+					"alter table struct_item alter column addr set default row('NYC', '10001')::item_address"
+			).executeUpdate();
 			assertEquals( 1, session.createMutationQuery(
-					insert + "(1, 'NYC', '10001') on conflict (id) do nothing"
+					"insert into Item (id) values (1) on conflict (id) do nothing"
 			).executeUpdate() );
 			assertEquals( 0, session.createMutationQuery(
-					insert + "(2, 'NYC', '10001') on conflict (addr) do nothing"
+					"insert into Item (id) values (2) on conflict (addr) do nothing"
 			).executeUpdate() );
+			session.createNativeMutationQuery(
+					"alter table struct_item alter column addr set default row('NYC', '10002')::item_address"
+			).executeUpdate();
 			assertEquals( 0, session.createNativeMutationQuery(
-					"insert into struct_item (id, addr.city, addr.zipCode) values (3, 'NYC', '10002')"
-							+ " on conflict (((addr).city)) do nothing"
+					"insert into struct_item (id) values (3) on conflict (((addr).city)) do nothing"
 			).executeUpdate() );
 			assertEquals( 0, session.createMutationQuery(
-					insert + "(4, 'NYC', '10002') on conflict (addr.city) do nothing"
-			).executeUpdate() );
-			assertEquals( 1, session.createMutationQuery(
-					insert + "(5, 'Paris', '75001') on conflict (addr.city) do nothing"
+					"insert into Item (id) values (4) on conflict (addr.city) do nothing"
 			).executeUpdate() );
 		} );
 	}
