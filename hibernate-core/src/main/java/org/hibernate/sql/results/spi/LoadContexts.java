@@ -119,6 +119,14 @@ public class LoadContexts {
 	}
 
 	/**
+	 * Whether a comparison can reuse any foreign keys from the current load.
+	 * @since 8.1
+	 */
+	public boolean hasIdentifierForeignKeys() {
+		return identifierForeignKeys != null && !isLoadingFinished();
+	}
+
+	/**
 	 * Look up the foreign key registered for the given property and target
 	 * by entity instance identity, without initializing a proxy.
 	 *
