@@ -33,7 +33,8 @@ public class H2ArraySetFunction extends ArraySetUnnestFunction {
 		final var positions = new ArrayList<SqlAstNode>();
 		var arguments = sqlAstArguments;
 		Expression array;
-		sqlAppender.append( "array(select case" );
+		// Like array_agg, return null if the range has no rows.
+		sqlAppender.append( "nullif(array(select case" );
 		while ( true ) {
 			final var position = arguments.get( 1 );
 			positions.add( position );
@@ -63,6 +64,6 @@ public class H2ArraySetFunction extends ArraySetUnnestFunction {
 			sqlAppender.append( ',' );
 			position.accept( walker );
 		}
-		sqlAppender.append( ") order by i.idx)" );
+		sqlAppender.append( ") order by i.idx),array[])" );
 	}
 }
