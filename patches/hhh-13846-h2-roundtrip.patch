@@ -1,0 +1,61 @@
+diff --git a/hibernate-core/src/main/java/org/hibernate/query/sqm/produce/function/internal/PatternRenderer.java b/hibernate-core/src/main/java/org/hibernate/query/sqm/produce/function/internal/PatternRenderer.java
+--- a/hibernate-core/src/main/java/org/hibernate/query/sqm/produce/function/internal/PatternRenderer.java
++++ b/hibernate-core/src/main/java/org/hibernate/query/sqm/produce/function/internal/PatternRenderer.java
+@@ -68,7 +68,11 @@
+ 		final int len = pattern.length();
+ 		while ( i < len ) {
+ 			char c = pattern.charAt( i );
+-			if ( c == '?' ) {
++			if ( c == '?' && i + 1 < len && pattern.charAt( i + 1 ) == '?' ) {
++				chunk.append( '?' );
++				i++;
++			}
++			else if ( c == '?' ) {
+ 				chunkList.add( chunk.toString() );
+ 				chunk.setLength(0);
+ 
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/query/hql/PatternLiteralSqlTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/query/hql/PatternLiteralSqlTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/query/hql/PatternLiteralSqlTest.java
+@@ -0,0 +1,40 @@
++package org.hibernate.orm.test.query.hql;
++
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.SessionFactory;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.hibernate.type.StandardBasicTypes;
++
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++@DomainModel
++@SessionFactory
++@JiraKey("HHH-13846")
++class PatternLiteralSqlTest {
++	@Test
++	void escapedRegex(SessionFactoryScope scope) {
++		var factory = scope.getSessionFactory();
++		factory.getQueryEngine().getSqmFunctionRegistry().registerPattern(
++				"strip_punctuation", "regexp_replace(?1,'[??@]','')",
++				factory.getTypeConfiguration().getBasicTypeRegistry().resolve( StandardBasicTypes.STRING )
++		);
++		scope.inTransaction( session -> assertEquals( "abc", session.createQuery(
++				"select strip_punctuation(:input)", String.class )
++				.setParameter( "input", "a?b@c" )
++				.getSingleResult() ) );
++	}
++
++	@Test
++	void escapedDigitsAndReorderedArguments(SessionFactoryScope scope) {
++		var factory = scope.getSessionFactory();
++		factory.getQueryEngine().getSqmFunctionRegistry().registerPattern(
++				"join_values", "concat(?2,'??1',?1,'????')",
++				factory.getTypeConfiguration().getBasicTypeRegistry().resolve( StandardBasicTypes.STRING )
++		);
++		scope.inTransaction( session -> assertEquals( "b?1a??", session.createQuery(
++				"select join_values('a','b')", String.class ).getSingleResult() ) );
++	}
++}
