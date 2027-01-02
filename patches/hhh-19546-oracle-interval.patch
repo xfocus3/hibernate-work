@@ -1,0 +1,53 @@
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/schemavalidation/OracleIntervalValidationTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/schemavalidation/OracleIntervalValidationTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/schemavalidation/OracleIntervalValidationTest.java
+@@ -0,0 +1,48 @@
++package org.hibernate.orm.test.schemavalidation;
++
++import java.time.Duration;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++
++import org.hibernate.annotations.JdbcTypeCode;
++import org.hibernate.dialect.OracleDialect;
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.RequiresDialect;
++import org.hibernate.testing.orm.junit.SessionFactory;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.hibernate.type.SqlTypes;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++@JiraKey("HHH-19546")
++@RequiresDialect(OracleDialect.class)
++@DomainModel(annotatedClasses = OracleIntervalValidationTest.History.class)
++@SessionFactory
++class OracleIntervalValidationTest {
++	@Test
++	void validateDayToSecond(SessionFactoryScope scope) {
++		scope.inSession( session -> session.doWork( connection -> {
++			var metadata = connection.getMetaData();
++			try ( var columns = metadata.getColumns( null, connection.getSchema(), "INTERVALHISTORY", "ELAPSED" ) ) {
++				assertTrue( columns.next() );
++				System.out.println( "Interval metadata: " + columns.getString( "TYPE_NAME" )
++						+ " / " + columns.getInt( "DATA_TYPE" ) );
++			}
++		} ) );
++		scope.getSessionFactory().getSchemaManager().validate();
++	}
++
++	@Entity(name = "History")
++	@Table(name = "IntervalHistory")
++	static class History {
++		@Id Long id;
++		@JdbcTypeCode(SqlTypes.INTERVAL_SECOND)
++		@Column(columnDefinition = "INTERVAL DAY TO SECOND(2)", nullable = false, updatable = false)
++		Duration elapsed;
++	}
++}
