@@ -13,6 +13,7 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.DiscriminatorValue;
+import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.sql.spi.mutation.MutationOperation;
@@ -182,6 +183,15 @@ public class MergeCoordinatorStandard extends UpdateCoordinatorStandard {
 		if ( isInsertDefault( attributeMapping ) ) {
 			// Let the database supply the insert default. The application may still update this property.
 			attributeMapping.forEachUpdatable( (i, column) -> tableUpdateBuilder.addUpdateOnlyColumn( column ) );
+		}
+		else if ( attributeMapping instanceof EmbeddableValuedModelPart ) {
+			// Use the same aggregate boundaries as insert and update, visiting shared columns only once.
+			attributeMapping.forEachInsertable( tableUpdateBuilder );
+			attributeMapping.forEachUpdatable( (i, column) -> {
+				if ( !column.isInsertable() ) {
+					tableUpdateBuilder.accept( i, column );
+				}
+			} );
 		}
 		else {
 			attributeMapping.forEachSelectable( tableUpdateBuilder );
