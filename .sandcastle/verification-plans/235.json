@@ -1,0 +1,15 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.inheritance.*",
+    "--tests",
+    "org.hibernate.orm.test.annotations.inheritance.*",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "HHH-20416: Check explicit and implicit subclass strategy handling, the reverse conflict, the inheritance suites and core formatting."
+}
