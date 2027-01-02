@@ -365,7 +365,7 @@ public class HSQLDialect extends Dialect implements CurrentTemporalSupport, Temp
 		functionFactory.arrayAppend_operator();
 		functionFactory.arrayContains_hsql();
 		functionFactory.arrayIntersects_hsql();
-		functionFactory.arrayGet_unnest();
+		functionFactory.arrayGet_hsql();
 		functionFactory.arraySet_hsql();
 		functionFactory.arrayRemove_hsql();
 		functionFactory.arrayRemoveIndex_unnest( false );
