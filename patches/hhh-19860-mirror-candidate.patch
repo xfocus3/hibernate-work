@@ -1,0 +1,317 @@
+diff --git a/hibernate-core/src/main/java/org/hibernate/persister/entity/AbstractEntityPersister.java b/hibernate-core/src/main/java/org/hibernate/persister/entity/AbstractEntityPersister.java
+--- a/hibernate-core/src/main/java/org/hibernate/persister/entity/AbstractEntityPersister.java
++++ b/hibernate-core/src/main/java/org/hibernate/persister/entity/AbstractEntityPersister.java
+@@ -2937,7 +2937,9 @@
+ 					final var attributeMapping = attributeMappings.get( i );
+ 					if ( isPrefix( attributeMapping, attributeNames[index] ) ) {
+ 						final int position = attributeMapping.getStateArrayPosition();
+-						if ( propertyUpdateability[position] && !fields.contains( position ) ) {
++						if ( ( propertyUpdateability[position]
++									|| isDirtyCachedAssociation( position, currentState, previousState, session ) )
++								&& !fields.contains( position ) ) {
+ 							fields.add( position );
+ 						}
+ 						index = skipDuplicateAndNestedAttributeNames( attributeMapping, attributeNames, index + 1 );
+@@ -2950,7 +2952,9 @@
+ 			else {
+ 				for ( String attributeName : attributeNames ) {
+ 					final Integer index = getPropertyIndexOrNull( attributeName );
+-					if ( index != null && propertyUpdateability[index] && !fields.contains( index ) ) {
++					if ( index != null && ( propertyUpdateability[index]
++								|| isDirtyCachedAssociation( index, currentState, previousState, session ) )
++							&& !fields.contains( index ) ) {
+ 						fields.add( index );
+ 					}
+ 				}
+@@ -2960,7 +2964,18 @@
+ 		return toIntArray( fields );
+ 	}
+ 
+-	private boolean isDirty(
++	private boolean isDirtyCachedAssociation(
++			int index,
++			Object[] currentState,
++			Object[] previousState,
++			SessionImplementor session) {
++		// A collection can write the FK even when the many-to-one is read-only.
++		return canWriteToCache && getPropertyTypes()[index] instanceof ManyToOneType
++				&& getPropertyCheckability()[index]
++				&& isDirty( currentState, previousState, getPropertyTypes(), getPropertyCheckability(), index, session );
++	}
++
++	private boolean isDirty(
+ 			@Nonnull Object[] currentState,
+ 			@Nullable Object[] previousState,
+ 			@Nonnull Type[] propertyTypes,
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/bytecode/enhancement/cache/VersionedMirrorTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/bytecode/enhancement/cache/VersionedMirrorTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/bytecode/enhancement/cache/VersionedMirrorTest.java
+@@ -0,0 +1,131 @@
++package org.hibernate.orm.test.bytecode.enhancement.cache;
++
++import jakarta.persistence.Cacheable;
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.JoinColumn;
++import jakarta.persistence.ManyToOne;
++import jakarta.persistence.Table;
++
++import org.hibernate.annotations.Cache;
++import org.hibernate.annotations.CacheConcurrencyStrategy;
++import org.hibernate.cfg.AvailableSettings;
++import org.hibernate.engine.spi.SelfDirtinessTracker;
++import org.hibernate.testing.bytecode.enhancement.extension.BytecodeEnhanced;
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.ServiceRegistry;
++import org.hibernate.testing.orm.junit.SessionFactory;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.hibernate.testing.orm.junit.Setting;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++@JiraKey("HHH-19860")
++@DomainModel(annotatedClasses = { VersionedMirrorTest.Product.class, VersionedMirrorTest.Category.class })
++@ServiceRegistry(settings = {
++		@Setting(name = AvailableSettings.USE_SECOND_LEVEL_CACHE, value = "true"),
++		@Setting(name = AvailableSettings.GENERATE_STATISTICS, value = "true")
++})
++@SessionFactory
++@BytecodeEnhanced(runNotEnhancedAsWell = true, testEnhancedClasses = VersionedMirrorTest.Product.class)
++public class VersionedMirrorTest {
++	@Entity(name = "Category")
++	public static class Category {
++		@Id int id;
++		@jakarta.persistence.OneToMany
++		@JoinColumn(name = "fixed_fk")
++		java.util.List<Product> products = new java.util.ArrayList<>();
++	}
++
++	@Entity(name = "Product")
++	@Table(name = "product_row")
++	@Cacheable
++	@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
++	public static class Product {
++		@Id int id;
++		@jakarta.persistence.Version int version;
++		@ManyToOne @JoinColumn(name = "fixed_fk", insertable = false, updatable = false)
++		Category fixed;
++		@ManyToOne @JoinColumn(name = "regular_fk")
++		Category regular;
++		void changeFixed(Category category) { fixed = category; }
++		void changeRegular(Category category) { regular = category; }
++	}
++
++	@BeforeEach
++	void prepare(SessionFactoryScope scope) {
++		scope.inTransaction( s -> {
++			Category first = new Category();
++			first.id = 1;
++			s.persist( first );
++			Category second = new Category();
++			second.id = 2;
++			s.persist( second );
++			Product p = new Product();
++			p.id = 3;
++			p.fixed = p.regular = first;
++			s.persist( p );
++			first.products.add( p );
++		} );
++		scope.inTransaction( s -> assertEquals( 1, s.find( Product.class, 3 ).fixed.id ) );
++	}
++
++	@AfterEach
++	void cleanup(SessionFactoryScope scope) {
++		scope.getSessionFactory().getCache().evictAllRegions();
++		scope.getSessionFactory().getSchemaManager().truncate();
++	}
++
++	@Test void memoryOnly(SessionFactoryScope scope) { run( scope, false, false ); }
++	@Test void collectionMove(SessionFactoryScope scope) { run( scope, false, true ); }
++	@Test void writable(SessionFactoryScope scope) { run( scope, true, false ); }
++
++	private void run(SessionFactoryScope scope, boolean writable, boolean move) {
++		var factory = scope.getSessionFactory();
++		var stats = factory.getStatistics();
++		stats.clear();
++		scope.inTransaction( s -> {
++			var p = s.find( Product.class, 3 );
++			var second = s.find( Category.class, 2 );
++			if ( writable ) {
++				p.changeRegular( second );
++			}
++			else {
++				p.changeFixed( second );
++			}
++			if ( move ) {
++				assertEquals( true, s.find( Category.class, 1 ).products.remove( p ) );
++				second.products.add( p );
++			}
++		} );
++		long warm = stats.getSecondLevelCacheHitCount();
++		long updates = stats.getEntityUpdateCount();
++		stats.clear();
++		int cached = read( scope, writable );
++		long hits = stats.getSecondLevelCacheHitCount();
++		factory.getCache().evictAllRegions();
++		int fresh = read( scope, writable );
++		String state = "enhanced=" + SelfDirtinessTracker.class.isAssignableFrom( Product.class )
++				+ " writable=" + writable + " move=" + move + " warm=" + warm + " hits=" + hits
++				+ " updates=" + updates + " cached=" + cached + " fresh=" + fresh;
++		int revision = scope.fromTransaction( s -> s.find( Product.class, 3 ).version );
++		System.out.println( state + " revision=" + revision );
++		if ( !writable && !move && SelfDirtinessTracker.class.isAssignableFrom( Product.class ) ) {
++			assertEquals( 0, revision, "Changing a mirror alone must not bump the version" );
++		}
++		assertEquals( 1L, warm, state );
++		assertEquals( writable || move ? 2 : 1, fresh, state );
++		assertEquals( fresh, cached, state );
++	}
++
++	private int read(SessionFactoryScope scope, boolean writable) {
++		return scope.fromTransaction( s -> {
++			var p = s.find( Product.class, 3 );
++			return writable ? p.regular.id : p.fixed.id;
++		} );
++	}
++}
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/bytecode/enhancement/cache/InheritedMirrorTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/bytecode/enhancement/cache/InheritedMirrorTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/bytecode/enhancement/cache/InheritedMirrorTest.java
+@@ -0,0 +1,131 @@
++package org.hibernate.orm.test.bytecode.enhancement.cache;
++
++import jakarta.persistence.Cacheable;
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.JoinColumn;
++import jakarta.persistence.ManyToOne;
++import jakarta.persistence.Table;
++
++import org.hibernate.annotations.Cache;
++import org.hibernate.annotations.CacheConcurrencyStrategy;
++import org.hibernate.cfg.AvailableSettings;
++import org.hibernate.engine.spi.SelfDirtinessTracker;
++import org.hibernate.testing.bytecode.enhancement.extension.BytecodeEnhanced;
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.ServiceRegistry;
++import org.hibernate.testing.orm.junit.SessionFactory;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.hibernate.testing.orm.junit.Setting;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++@JiraKey("HHH-19860")
++@DomainModel(annotatedClasses = { InheritedMirrorTest.Item.class, InheritedMirrorTest.Product.class, InheritedMirrorTest.Category.class })
++@ServiceRegistry(settings = {
++		@Setting(name = AvailableSettings.USE_SECOND_LEVEL_CACHE, value = "true"),
++		@Setting(name = AvailableSettings.GENERATE_STATISTICS, value = "true")
++})
++@SessionFactory
++@BytecodeEnhanced(runNotEnhancedAsWell = true, testEnhancedClasses = InheritedMirrorTest.Product.class)
++public class InheritedMirrorTest {
++	@Entity(name = "Category")
++	public static class Category {
++		@Id int id;
++		@jakarta.persistence.OneToMany
++		@JoinColumn(name = "fixed_fk")
++		java.util.List<Product> products = new java.util.ArrayList<>();
++	}
++
++	@Entity(name = "Item")
++	@Table(name = "product_row")
++	@Cacheable
++	@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
++	public static abstract class Item {
++		@Id int id;
++	}
++
++	@Entity(name = "Product")
++	@Cacheable
++	public static class Product extends Item {
++		@ManyToOne @JoinColumn(name = "fixed_fk", insertable = false, updatable = false)
++		Category fixed;
++		@ManyToOne @JoinColumn(name = "regular_fk")
++		Category regular;
++		void changeFixed(Category category) { fixed = category; }
++		void changeRegular(Category category) { regular = category; }
++	}
++
++	@BeforeEach
++	void prepare(SessionFactoryScope scope) {
++		scope.inTransaction( s -> {
++			Category first = new Category();
++			first.id = 1;
++			s.persist( first );
++			Category second = new Category();
++			second.id = 2;
++			s.persist( second );
++			Product p = new Product();
++			p.id = 3;
++			p.fixed = p.regular = first;
++			s.persist( p );
++			first.products.add( p );
++		} );
++		scope.inTransaction( s -> assertEquals( 1, s.find( Product.class, 3 ).fixed.id ) );
++	}
++
++	@AfterEach
++	void cleanup(SessionFactoryScope scope) {
++		scope.getSessionFactory().getCache().evictAllRegions();
++		scope.getSessionFactory().getSchemaManager().truncate();
++	}
++
++	@Test void memoryOnly(SessionFactoryScope scope) { run( scope, false, false ); }
++	@Test void collectionMove(SessionFactoryScope scope) { run( scope, false, true ); }
++	@Test void writable(SessionFactoryScope scope) { run( scope, true, false ); }
++
++	private void run(SessionFactoryScope scope, boolean writable, boolean move) {
++		var factory = scope.getSessionFactory();
++		var stats = factory.getStatistics();
++		stats.clear();
++		scope.inTransaction( s -> {
++			var p = s.find( Product.class, 3 );
++			var second = s.find( Category.class, 2 );
++			if ( writable ) {
++				p.changeRegular( second );
++			}
++			else {
++				p.changeFixed( second );
++			}
++			if ( move ) {
++				assertEquals( true, s.find( Category.class, 1 ).products.remove( p ) );
++				second.products.add( p );
++			}
++		} );
++		long warm = stats.getSecondLevelCacheHitCount();
++		long updates = stats.getEntityUpdateCount();
++		stats.clear();
++		int cached = read( scope, writable );
++		long hits = stats.getSecondLevelCacheHitCount();
++		factory.getCache().evictAllRegions();
++		int fresh = read( scope, writable );
++		String state = "enhanced=" + SelfDirtinessTracker.class.isAssignableFrom( Product.class )
++				+ " writable=" + writable + " move=" + move + " warm=" + warm + " hits=" + hits
++				+ " updates=" + updates + " cached=" + cached + " fresh=" + fresh;
++		System.out.println( state );
++		assertEquals( 1L, warm, state );
++		assertEquals( writable || move ? 2 : 1, fresh, state );
++		assertEquals( fresh, cached, state );
++	}
++
++	private int read(SessionFactoryScope scope, boolean writable) {
++		return scope.fromTransaction( s -> {
++			var p = s.find( Product.class, 3 );
++			return writable ? p.regular.id : p.fixed.id;
++		} );
++	}
++}
