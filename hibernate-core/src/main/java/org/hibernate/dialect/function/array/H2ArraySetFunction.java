@@ -1,8 +1,10 @@
 package org.hibernate.dialect.function.array;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.hibernate.metamodel.model.domain.ReturnableType;
+import org.hibernate.query.sqm.function.SelfRenderingFunctionSqlAstExpression;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.ast.spi.SqlAstNode;
@@ -27,24 +29,40 @@ public class H2ArraySetFunction extends ArraySetUnnestFunction {
 			List<? extends SqlAstNode> sqlAstArguments,
 			ReturnableType<?> returnType,
 			SqlAstTranslator<?> walker) {
-		final Expression arrayExpression = (Expression) sqlAstArguments.get( 0 );
-		final Expression indexExpression = (Expression) sqlAstArguments.get( 1 );
-		final Expression elementExpression = (Expression) sqlAstArguments.get( 2 );
-		// Build the array in index order without aggregating a correlated update target.
-		sqlAppender.append( "array(select case when i.idx=" );
-		indexExpression.accept( walker );
-		sqlAppender.append( " then " );
-		elementExpression.accept( walker );
+		// Render nested writes as a single pass. The outermost assignment wins for a repeated index.
+		final var positions = new ArrayList<SqlAstNode>();
+		var arguments = sqlAstArguments;
+		Expression array;
+		sqlAppender.append( "array(select case" );
+		while ( true ) {
+			final var position = arguments.get( 1 );
+			positions.add( position );
+			sqlAppender.append( " when i.idx=" );
+			position.accept( walker );
+			sqlAppender.append( " then " );
+			arguments.get( 2 ).accept( walker );
+			array = (Expression) arguments.get( 0 );
+			if ( array instanceof SelfRenderingFunctionSqlAstExpression<?> nested
+					&& nested.getFunctionRenderer() == this ) {
+				arguments = nested.getArguments();
+			}
+			else {
+				break;
+			}
+		}
 		sqlAppender.append( " when i.idx<=cardinality(" );
-		arrayExpression.accept( walker );
+		array.accept( walker );
 		sqlAppender.append( ") then " );
-		arrayExpression.accept( walker );
+		array.accept( walker );
 		sqlAppender.append( "[i.idx] end from system_range(1," );
 		sqlAppender.append( Integer.toString( maximumArraySize ) );
 		sqlAppender.append( ") i(idx) where i.idx<=greatest(coalesce(cardinality(" );
-		arrayExpression.accept( walker );
-		sqlAppender.append( "),0)," );
-		indexExpression.accept( walker );
+		array.accept( walker );
+		sqlAppender.append( "),0)" );
+		for ( var position : positions ) {
+			sqlAppender.append( ',' );
+			position.accept( walker );
+		}
 		sqlAppender.append( ") order by i.idx)" );
 	}
 }
