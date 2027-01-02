@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * @author Christian Beikov
  */
 @DomainModel(annotatedClasses = EntityWithArrays.class)
-@SessionFactory
+@SessionFactory(useCollectingStatementObserver = true)
 @RequiresDialectFeature( feature = DialectFeatureChecks.SupportsStructuralArrays.class)
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsArraySet.class)
 // Clear the type cache, otherwise we might run into ORA-21700: object does not exist or is marked for delete
@@ -47,6 +47,61 @@ public class ArraySetTest {
 	@AfterEach
 	public void cleanup(SessionFactoryScope scope) {
 		scope.getSessionFactory().getSchemaManager().truncate();
+	}
+
+	@Test
+	public void testGroupedShape(SessionFactoryScope scope) {
+		final var observer = scope.getCollectingStatementObserver();
+		observer.clear();
+		scope.inTransaction( session -> {
+			final int updated = session.createMutationQuery( """
+					update EntityWithArrays e set e.theArray =
+					    array_set(array_set(array_set(e.theArray, 4, :tail), :position, 'a'), 1, :last)
+					""" )
+					.setParameter( "tail", "end" )
+					.setParameter( "position", 1 )
+					.setParameter( "last", "z" )
+					.executeUpdate();
+			assertEquals( 3, updated );
+		} );
+		final var sql = observer.getSqlQueries().get( 0 );
+		scope.inTransaction( session -> {
+			final String[] sparse = { "z", null, null, "end" };
+			assertArrayEquals( sparse, session.find( EntityWithArrays.class, 1L ).getTheArray() );
+			assertArrayEquals( new String[] { "z", null, "def", "end" }, session.find( EntityWithArrays.class, 2L ).getTheArray() );
+			assertArrayEquals( sparse, session.find( EntityWithArrays.class, 3L ).getTheArray() );
+		} );
+		assertEquals( 1, sql.split( "system_range", -1 ).length - 1 );
+	}
+
+	@Test
+	public void testGroupedNull(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final int updated = session.createMutationQuery( """
+					update EntityWithArrays e set e.theArray =
+					    array_set(array_set(e.theArray, :position, :first), 2, null)
+					""" )
+					.setParameter( "position", 1 )
+					.setParameter( "first", "x" )
+					.executeUpdate();
+			assertEquals( 3, updated );
+		} );
+		scope.inTransaction( session -> {
+			final String[] pair = { "x", null };
+			assertArrayEquals( pair, session.find( EntityWithArrays.class, 1L ).getTheArray() );
+			assertArrayEquals( new String[] { "x", null, "def" }, session.find( EntityWithArrays.class, 2L ).getTheArray() );
+			assertArrayEquals( pair, session.find( EntityWithArrays.class, 3L ).getTheArray() );
+		} );
+	}
+
+	@Test
+	public void testGroupedIntegers(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final var values = session.createSelectionQuery(
+					"select array_set(array_set([1, 2, 3], 1, 42), 5, 7)", Integer[].class )
+					.getSingleResult();
+			assertArrayEquals( new Integer[] { 42, 2, 3, null, 7 }, values );
+		} );
 	}
 
 	@Test
