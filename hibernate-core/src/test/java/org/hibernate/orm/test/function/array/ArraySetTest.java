@@ -115,13 +115,14 @@ public class ArraySetTest {
 	private void checkFlat(SessionFactoryScope scope, int position, String[] empty, String[] populated) {
 		scope.inTransaction( session -> {
 			final int updated = session.createNativeMutationQuery( """
-					update EntityWithArrays set the_array = (
-					    select array_agg(case when i.idx = cast(:position as integer) then cast(:second as varchar)
-					                          when i.idx = 1 then cast(:first as varchar)
-					                          when i.idx <= cardinality(the_array) then the_array[i.idx]
-					                     end order by i.idx)
+					update EntityWithArrays set the_array = array(
+					    select case when i.idx = cast(:position as integer) then cast(:second as varchar)
+					                when i.idx = 1 then cast(:first as varchar)
+					                when i.idx <= cardinality(the_array) then the_array[i.idx]
+					           end
 					    from system_range(1, 1000) i(idx)
 					    where i.idx <= greatest(coalesce(cardinality(the_array), 0), 1, cast(:position as integer))
+					    order by i.idx
 					)
 					""" )
 					.setParameter( "position", position )
