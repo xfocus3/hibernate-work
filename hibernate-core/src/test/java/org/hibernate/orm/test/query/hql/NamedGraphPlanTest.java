@@ -42,8 +42,8 @@ class NamedGraphPlanTest {
 		final var cache = factory.getQueryEngine().getInterpretationCache();
 		final int originalPlans = cache.getNumberOfCachedQueryPlans();
 		final int originalHql = cache.getNumberOfCachedHqlInterpretations();
-		check( scope, null, null, false, false );
-		check( scope, null, null, false, false );
+		check( scope, null, null, false, true );
+		check( scope, null, null, false, true );
 		assertThat( cache.getNumberOfCachedQueryPlans() ).isEqualTo( originalPlans + 1 );
 		assertThat( cache.getNumberOfCachedHqlInterpretations() ).isEqualTo( originalHql + 1 );
 
@@ -65,7 +65,10 @@ class NamedGraphPlanTest {
 		check( scope, owner, FETCH, true, false );
 		check( scope, owner, FETCH, true, false );
 		check( scope, reviewer, FETCH, false, true );
-		check( scope, owner, LOAD, true, false );
+		// LOAD retains the eager reviewer, FETCH suppresses it even on a plan cache hit.
+		check( scope, owner, LOAD, true, true );
+		check( scope, owner, LOAD, true, true );
+		check( scope, owner, FETCH, true, false );
 		final int namedPlans = cache.getNumberOfCachedQueryPlans();
 
 		final var copy = scope.fromTransaction( session -> session.getEntityGraph( "stable.owner" ) );
@@ -74,7 +77,7 @@ class NamedGraphPlanTest {
 		copy.addAttributeNodes( "reviewer" );
 		check( scope, copy, FETCH, true, true );
 		check( scope, owner, FETCH, true, false );
-		check( scope, null, null, false, false );
+		check( scope, null, null, false, true );
 		assertThat( cache.getNumberOfCachedHqlInterpretations() ).isEqualTo( originalHql + 1 );
 		assertThat( cache.getNumberOfCachedQueryPlans() ).isEqualTo( namedPlans );
 		factory.addNamedEntityGraph( "stable.owner", copy );
@@ -105,7 +108,7 @@ class NamedGraphPlanTest {
 	static class Item {
 		@Id int id;
 		@ManyToOne(fetch = LAZY) Person owner;
-		@ManyToOne(fetch = LAZY) Person reviewer;
+		@ManyToOne Person reviewer;
 	}
 
 	@Entity(name = "GraphPlanPerson")
