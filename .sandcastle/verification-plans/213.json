@@ -1,0 +1,17 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.annotations.derivedidentities.*",
+    "--tests",
+    "org.hibernate.orm.test.bytecode.enhancement.lazy.proxy.*",
+    "--tests",
+    "org.hibernate.orm.test.propertyref.*",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "HHH-21558: Check enhanced lazy proxies, unique-key cycles and property-reference loading."
+}
