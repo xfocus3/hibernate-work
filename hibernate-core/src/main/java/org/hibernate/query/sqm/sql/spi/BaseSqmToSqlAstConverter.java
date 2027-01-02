@@ -9548,6 +9548,19 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	public NullnessPredicate visitIsNullPredicate(SqmNullnessPredicate predicate) {
 		final Expression expression;
 		if ( predicate.getExpression() instanceof SqmEntityValuedSimplePath<?> entityValuedPath ) {
+			final var lhs = entityValuedPath.getLhs().getNavigablePath();
+			final var owner = getFromClauseIndex().findTableGroup( lhs );
+			if ( owner != null
+					&& ( owner instanceof CorrelatedTableGroup || findTableGroupOnCurrentFromClause( lhs ) == null )
+					&& resolveMappingModelExpressible( entityValuedPath, getMappingMetamodel(),
+							getFromClauseIndex()::findTableGroup ) instanceof ToOneAttributeMapping toOne
+					&& toOne.hasJoinTable() && hasRestrictedTarget( toOne, this ) ) {
+				// Joining a correlated target as a root would discard the missing row
+				// before we can test for null. Look up the visible identifier instead.
+				final var id = associationIdentifier( entityValuedPath.getNavigablePath(), owner, toOne );
+				return new NullnessPredicate( withTreatRestriction( id, entityValuedPath ),
+						predicate.isNegated(), getBooleanType() );
+			}
 			inferrableTypeAccessStack.push( () -> basicType( Object.class ) );
 			expression = withTreatRestriction( prepareReusablePath(
 					entityValuedPath,
