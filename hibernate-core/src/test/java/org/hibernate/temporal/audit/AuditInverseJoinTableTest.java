@@ -491,6 +491,32 @@ class AuditInverseJoinTableTest {
 		} );
 	}
 
+	@ParameterizedTest
+	@CsvSource({ "is null, 2", "is not null, 1" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21539")
+	void correlatedInverseNullness(String predicate, int expected, SessionFactoryScope scope) {
+		change( scope, session -> {
+			final var assigned = new Desk( 1 );
+			session.persist( assigned );
+			session.persist( new Desk( 2 ) );
+			session.persist( new Clerk( 11, assigned ) );
+		} );
+		at( scope, AuditLog.ALL_CHANGESETS, session -> {
+			final var direct = "select d.id from Desk d where d.clerk %s order by d.id";
+			final var correlated = """
+					select d.id from Desk d
+					where exists (
+						select 1 from Desk x where x.id = d.id and d.clerk %s
+					)
+					order by d.id
+					""";
+			assertEquals( List.of( expected ),
+					session.createSelectionQuery( direct.formatted( predicate ), Integer.class ).getResultList() );
+			assertEquals( List.of( expected ),
+					session.createSelectionQuery( correlated.formatted( predicate ), Integer.class ).getResultList() );
+		} );
+	}
+
 	private static void teamDeskHistory(SessionFactoryScope scope) {
 		change( scope, session -> {
 			final var team = new Team( 1 );
