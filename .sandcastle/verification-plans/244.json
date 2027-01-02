@@ -1,0 +1,13 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.query.hql.PatternLiteralSqlTest",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "HHH-13846: Check escaped question marks, reordered arguments, varargs and malformed markers, execute both SQL patterns on H2 and check core formatting."
+}
