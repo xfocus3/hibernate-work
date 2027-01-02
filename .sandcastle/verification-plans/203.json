@@ -5,11 +5,13 @@
   "arguments": [
     "hibernate-core:test",
     "--tests",
+    "org.hibernate.boot.models.*",
+    "--tests",
     "org.hibernate.orm.test.boot.*",
     "--tests",
     "org.hibernate.orm.test.annotations.*",
     "-Pdb=h2",
     ":hibernate-core:formatChecks"
   ],
-  "reason": "Check HHH-2562 package-scoped dynamic insert and update, SQL column inclusion, neighboring entities, custom SQL conflicts and annotation binding."
+  "reason": "Verify HHH-2562 annotation descriptor targets against reflection, package-scoped dynamic insert and update, custom SQL conflicts and neighboring mappings."
 }
