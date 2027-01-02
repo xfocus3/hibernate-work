@@ -1,0 +1,197 @@
+diff --git a/tooling/metamodel-generator/src/dataIntegrationTest/java/org/hibernate/processor/test/integ/test/ProjectionOrderTest.java b/tooling/metamodel-generator/src/dataIntegrationTest/java/org/hibernate/processor/test/integ/test/ProjectionOrderTest.java
+new file mode 100644
+--- /dev/null
++++ b/tooling/metamodel-generator/src/dataIntegrationTest/java/org/hibernate/processor/test/integ/test/ProjectionOrderTest.java
+@@ -0,0 +1,64 @@
++package org.hibernate.processor.test.integ.test;
++
++import java.util.List;
++
++import org.hibernate.processor.test.integ.model.Product;
++import org.hibernate.processor.test.integ.repository.PriceTitles;
++import org.hibernate.processor.test.integ.repository.PriceProjection;
++import org.hibernate.processor.test.integ.repository._PriceProjection;
++import org.hibernate.processor.test.integ.repository._PriceTitles;
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.SessionFactory;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++@DomainModel(annotatedClasses = { Product.class, PriceTitles.class, PriceProjection.class })
++@SessionFactory
++class ProjectionOrderTest {
++	private static final List<String> ASC = List.of( "Cherry", "Banana", "Apple" );
++	private static final List<String> DESC = List.of( "Apple", "Banana", "Cherry" );
++
++	@BeforeEach
++	void seed(SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			session.persist( new Product( 1L, "Banana", 20.0, 1.0 ) );
++			session.persist( new Product( 2L, "Apple", 30.0, 1.0 ) );
++			session.persist( new Product( 3L, "Cherry", 10.0, 1.0 ) );
++		} );
++	}
++
++	@AfterEach
++	void clean(SessionFactoryScope scope) {
++		scope.getSessionFactory().getSchemaManager().truncate();
++	}
++
++	@Test
++	void explicitOrder(SessionFactoryScope scope) {
++		scope.inStatelessTransaction( session -> {
++			assertEquals( ASC, new _PriceTitles( session ).explicit() );
++			assertEquals( ASC, new _PriceProjection( session ).explicit() );
++		} );
++	}
++
++	@Test
++	void withPrimary(SessionFactoryScope scope) {
++		scope.inStatelessTransaction( session -> {
++			var repo = new _PriceTitles( session );
++			assertEquals( ASC, repo.ascending() );
++			assertEquals( DESC, repo.descending() );
++		} );
++	}
++
++	@Test
++	void withoutPrimary(SessionFactoryScope scope) {
++		scope.inStatelessTransaction( session -> {
++			var repo = new _PriceProjection( session );
++			assertEquals( ASC, repo.ascending() );
++			assertEquals( DESC, repo.descending() );
++		} );
++	}
++}
+diff --git a/tooling/metamodel-generator/src/dataIntegrationTest/java/org/hibernate/processor/test/integ/repository/PriceTitles.java b/tooling/metamodel-generator/src/dataIntegrationTest/java/org/hibernate/processor/test/integ/repository/PriceTitles.java
+new file mode 100644
+--- /dev/null
++++ b/tooling/metamodel-generator/src/dataIntegrationTest/java/org/hibernate/processor/test/integ/repository/PriceTitles.java
+@@ -0,0 +1,23 @@
++package org.hibernate.processor.test.integ.repository;
++
++import java.util.List;
++
++import org.hibernate.processor.test.integ.model.Product;
++import jakarta.data.repository.DataRepository;
++import jakarta.data.repository.OrderBy;
++import jakarta.data.repository.Query;
++import jakarta.data.repository.Repository;
++
++@Repository
++public interface PriceTitles extends DataRepository<Product, Long> {
++	@Query("select p.name from Product p")
++	@OrderBy("price")
++	List<String> ascending();
++
++	@Query("select p.name from Product p")
++	@OrderBy(value = "price", descending = true)
++	List<String> descending();
++
++	@Query("select p.name from Product p order by p.price")
++	List<String> explicit();
++}
+diff --git a/tooling/metamodel-generator/src/dataIntegrationTest/java/org/hibernate/processor/test/integ/repository/PriceProjection.java b/tooling/metamodel-generator/src/dataIntegrationTest/java/org/hibernate/processor/test/integ/repository/PriceProjection.java
+new file mode 100644
+--- /dev/null
++++ b/tooling/metamodel-generator/src/dataIntegrationTest/java/org/hibernate/processor/test/integ/repository/PriceProjection.java
+@@ -0,0 +1,21 @@
++package org.hibernate.processor.test.integ.repository;
++
++import java.util.List;
++
++import jakarta.data.repository.OrderBy;
++import jakarta.data.repository.Query;
++import jakarta.data.repository.Repository;
++
++@Repository
++public interface PriceProjection {
++	@Query("select p.name from Product p")
++	@OrderBy("price")
++	List<String> ascending();
++
++	@Query("select p.name from Product p")
++	@OrderBy(value = "price", descending = true)
++	List<String> descending();
++
++	@Query("select p.name from Product p order by p.price")
++	List<String> explicit();
++}
+diff --git a/tooling/metamodel-generator/src/main/java/org/hibernate/processor/annotation/AnnotationMetaEntity.java b/tooling/metamodel-generator/src/main/java/org/hibernate/processor/annotation/AnnotationMetaEntity.java
+--- a/tooling/metamodel-generator/src/main/java/org/hibernate/processor/annotation/AnnotationMetaEntity.java
++++ b/tooling/metamodel-generator/src/main/java/org/hibernate/processor/annotation/AnnotationMetaEntity.java
+@@ -4233,10 +4233,22 @@
+ //		final DeclaredType resultType = resultType( method, returnType, mirror, value );
+ 		final var validationResultType =
+ 				resultType( method, validationReturnType, mirror, value );
+-			final List<OrderBy> orderBys =
+-					validationResultType == null
+-							? emptyList()
+-							: orderByList( method, (TypeElement) validationResultType.asElement() );
++		final TypeElement resultEntity = validationResultType == null
++				? null : (TypeElement) validationResultType.asElement();
++		final TypeElement orderingRoot;
++		if ( !isNative && !isReactive() && entity == null && resultEntity != null
++				&& !hasAnnotation( resultEntity, ENTITY )
++				&& hasAnnotation( method, JD_ORDER_BY, JD_ORDER_BY_LIST )
++				&& hasSelectClause( queryString ) ) {
++			final var rootName = queryRootEntityName( queryString );
++			orderingRoot = rootName == null ? null : entityTypeForEntityName( rootName );
++		}
++		else {
++			orderingRoot = null;
++		}
++		final var orderType = orderingRoot == null ? resultEntity : orderingRoot;
++		final List<OrderBy> orderBys = orderType == null ? emptyList() : orderByList( method, orderType );
++		final var selectionRoot = querySelection == null ? orderingRoot : entity;
+ 
+ 		final String processedQuery;
+ 		if ( isNative ) {
+@@ -4286,7 +4298,7 @@
+ 						sessionType[1],
+ 						orderBys,
+ 						querySelection,
+-						entity == null ? null : entity.getQualifiedName().toString(),
++						selectionRoot == null ? null : selectionRoot.getQualifiedName().toString(),
+ 						context.addNonnullAnnotation(),
+ 						jakartaDataRepository,
+ 						fullReturnType( method ),
+diff --git a/tooling/metamodel-generator/src/main/java/org/hibernate/processor/annotation/QueryMethod.java b/tooling/metamodel-generator/src/main/java/org/hibernate/processor/annotation/QueryMethod.java
+--- a/tooling/metamodel-generator/src/main/java/org/hibernate/processor/annotation/QueryMethod.java
++++ b/tooling/metamodel-generator/src/main/java/org/hibernate/processor/annotation/QueryMethod.java
+@@ -289,8 +289,8 @@
+ 	 * the reactive generator uses Hibernate Reactive query APIs.
+ 	 */
+ 	private boolean useAugmentedQuery() {
+-		return selection != null
+-			&& selectionEntity != null
++		return selectionEntity != null
++			&& ( selection != null || !orderBys.isEmpty() )
+ 			&& !isUpdate
+ 			&& !isNative
+ 			&& !isReactive();
+@@ -462,7 +462,8 @@
+ 			declaration
+ 					.append( ", " )
+ 					// Never null because this is called only when useAugmentedQuery() is true
+-					.append( annotationMetaEntity.importType( selection.resultTypeName() ) )
++					.append( annotationMetaEntity.importType( selection == null
++							? castNonNull( returnTypeClass ) : selection.resultTypeName() ) )
+ 					.append( ".class, _query -> {\n\t" );
+ 		}
+ 		else {
+@@ -478,7 +479,9 @@
+ 		applyCriteriaRestrictionParameters( declaration, paramTypes, "\t\t", false );
+ 		// Never null because this is called only when useAugmentedQuery() is true
+ 		applyCriteriaOrdering( declaration, paramTypes, "\t\t", castNonNull( selectionEntity ), false );
+-		select( declaration, castNonNull( selectionEntity ), castNonNull( selection ) );
++		if ( selection != null ) {
++			select( declaration, castNonNull( selectionEntity ), selection );
++		}
+ 		if ( augmentedQueryReference ) {
+ 			declaration.append( "\t});\n" );
+ 		}
