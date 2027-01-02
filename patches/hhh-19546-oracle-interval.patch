@@ -30,7 +30,7 @@ new file mode 100644
 +@SessionFactory
 +class OracleIntervalValidationTest {
 +	@Test
-+	void validateDayToSecond(SessionFactoryScope scope) {
++	void validateDayToSecond(SessionFactoryScope scope) throws Exception {
 +		scope.inSession( session -> session.doWork( connection -> {
 +			var metadata = connection.getMetaData();
 +			try ( var columns = metadata.getColumns( null, connection.getSchema(), "INTERVALHISTORY", "ELAPSED" ) ) {
