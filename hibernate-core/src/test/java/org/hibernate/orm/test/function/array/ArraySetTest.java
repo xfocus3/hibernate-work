@@ -50,6 +50,47 @@ public class ArraySetTest {
 	}
 
 	@Test
+	public void testReadBrackets(SessionFactoryScope scope) {
+		checkReads( scope, "e.theArray[3], e.theArray[1]" );
+	}
+
+	@Test
+	public void testReadFunctions(SessionFactoryScope scope) {
+		checkReads( scope, "array_get(e.theArray, 3), array_get(e.theArray, 1)" );
+	}
+
+	private void checkReads(SessionFactoryScope scope, String expressions) {
+		scope.inSession( session -> {
+			final var result = session.createSelectionQuery(
+					"select " + expressions + " from EntityWithArrays e where e.id = 2", Tuple.class )
+					.getSingleResult();
+			assertEquals( "def", result.get( 0 ) );
+			assertEquals( "abc", result.get( 1 ) );
+		} );
+	}
+
+	@Test
+	public void testReadNested(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final var result = session.createSelectionQuery( """
+					select array_set(array_set(e.theArray, 1, e.theArray[3]), 3, e.theArray[1])
+					from EntityWithArrays e where e.id = 2
+					""", String[].class ).getSingleResult();
+			assertArrayEquals( new String[] { "def", null, "abc" }, result );
+		} );
+	}
+
+	@Test
+	public void testReadConstructed(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final var result = session.createSelectionQuery( """
+					select [e.theArray[3], e.theArray[1]] from EntityWithArrays e where e.id = 2
+					""", String[].class ).getSingleResult();
+			assertArrayEquals( new String[] { "def", "abc" }, result );
+		} );
+	}
+
+	@Test
 	public void testExplicitArrayUpdate(SessionFactoryScope scope) {
 		checkArrayUpdate( scope, "e.theArray = array_set(array_set(e.theArray, 1, :first), :position, 'two'), e.theLabel = A" );
 	}
