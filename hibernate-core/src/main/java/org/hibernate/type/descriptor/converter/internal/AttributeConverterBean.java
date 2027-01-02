@@ -51,9 +51,14 @@ public final class AttributeConverterBean<O,R> implements JpaAttributeConverter<
 
 		final var jtdRegistry = context.getJavaTypeRegistry();
 		this.jdbcJavaType = jtdRegistry.resolveDescriptor( jdbcJavaType );
-		this.domainJavaType =
-				jtdRegistry.resolveDescriptor( domainJavaType,
-						() -> getTypeDescriptor( attributeConverterBean, domainJavaType, context ) );
+		// A converter-backed copy plan belongs to the parameterized attribute, not its raw class.
+		if ( domainJavaType.getTypeParameters().length > 0 && jtdRegistry.findDescriptor( domainJavaType ) == null ) {
+			this.domainJavaType = getTypeDescriptor( attributeConverterBean, domainJavaType, context );
+		}
+		else {
+			this.domainJavaType = jtdRegistry.resolveDescriptor( domainJavaType,
+					() -> getTypeDescriptor( attributeConverterBean, domainJavaType, context ) );
+		}
 	}
 
 	private JavaType<O> getTypeDescriptor(
