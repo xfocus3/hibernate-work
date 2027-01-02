@@ -50,6 +50,47 @@ public class ArraySetTest {
 	}
 
 	@Test
+	public void testBoundaryZero(SessionFactoryScope scope) {
+		checkBoundary( scope, 0 );
+	}
+
+	@Test
+	public void testBoundaryNegative(SessionFactoryScope scope) {
+		checkBoundary( scope, -1 );
+	}
+
+	@Test
+	public void testBoundaryNull(SessionFactoryScope scope) {
+		checkBoundary( scope, null );
+	}
+
+	@Test
+	public void testBoundaryPositive(SessionFactoryScope scope) {
+		checkBoundary( scope, 4 );
+	}
+
+	private void checkBoundary(SessionFactoryScope scope, Integer index) {
+		scope.inTransaction( session -> {
+			final var expected = session.createNativeQuery( """
+					select cardinality((select array_agg(case when i.idx=cast(:pos as integer) then 'x'
+					    when the_array is not null and i.idx<=cardinality(the_array) then the_array[i.idx] end)
+					    from system_range(1,1000) i(idx) where i.idx<=greatest(case when the_array is not null
+					    then cardinality(the_array) else 0 end,cast(:pos as integer))))
+					from EntityWithArrays order by id
+					""", Integer.class )
+					.setParameter( "pos", index, Integer.class )
+					.getResultList();
+			final var actual = session.createQuery( """
+					select array_length(array_set(e.theArray, :pos, 'x')) from EntityWithArrays e order by e.id
+					""", Integer.class )
+					.setParameter( "pos", index, Integer.class )
+					.getResultList();
+			assertEquals( 3, expected.size() );
+			assertEquals( expected, actual );
+		} );
+	}
+
+	@Test
 	public void testGroupedShape(SessionFactoryScope scope) {
 		final var observer = scope.getCollectingStatementObserver();
 		observer.clear();
