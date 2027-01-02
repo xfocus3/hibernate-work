@@ -54,7 +54,7 @@ new file mode 100644
 +			item.price = 20;
 +		} );
 +		check( scope, "hist_item", List.of( 20 ) );
-+		check( scope, "hist_item_history", List.of( 10 ) );
++		check( scope, "hist_item_history", List.of( 10, 20 ) );
 +	}
 +
 +	private void check(SessionFactoryScope scope, String table, List<Integer> expected) {
@@ -191,7 +191,7 @@ new file mode 100644
 +		} );
 +		check( scope, "both_item", List.of( 20 ) );
 +		check( scope, "both_item_log", List.of( 10, 20 ) );
-+		check( scope, "both_item_history", List.of( 10 ) );
++		check( scope, "both_item_history", List.of( 10, 20 ) );
 +	}
 +
 +	private void check(SessionFactoryScope scope, String table, List<Integer> expected) {
