@@ -1,0 +1,92 @@
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/query/hql/TupleEnumBindingTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/query/hql/TupleEnumBindingTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/query/hql/TupleEnumBindingTest.java
+@@ -0,0 +1,87 @@
++package org.hibernate.orm.test.query.hql;
++
++import java.util.List;
++
++import jakarta.persistence.Entity;
++import jakarta.persistence.EnumType;
++import jakarta.persistence.Enumerated;
++import jakarta.persistence.Id;
++
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.SessionFactory;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.junit.jupiter.api.BeforeAll;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++@DomainModel(annotatedClasses = TupleEnumBindingTest.Car.class)
++@SessionFactory
++@JiraKey("HHH-18952")
++class TupleEnumBindingTest {
++	@BeforeAll
++	void prepare(SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			session.persist( new Car( 1, Manufacturer.AUDI, 2021 ) );
++			session.persist( new Car( 2, Manufacturer.BMW, 2021 ) );
++			session.persist( new Car( 3, Manufacturer.AUDI, 2022 ) );
++		} );
++	}
++
++	@Test
++	void scalar(SessionFactoryScope scope) {
++		check( scope, "c.manufacturer = :maker and c.buildYear = :yr" );
++	}
++
++	@Test
++	void tuple(SessionFactoryScope scope) {
++		check( scope, "(c.manufacturer, c.buildYear) = (:maker, :yr)" );
++	}
++
++	@Test
++	void reversed(SessionFactoryScope scope) {
++		check( scope, "(:maker, :yr) = (c.manufacturer, c.buildYear)" );
++	}
++
++	@Test
++	void secondPosition(SessionFactoryScope scope) {
++		check( scope, "(c.buildYear, c.manufacturer) = (:yr, :maker)" );
++	}
++
++	@Test
++	void ordinal(SessionFactoryScope scope) {
++		check( scope, "(c.ordinalMaker, c.buildYear) = (:maker, :yr)" );
++	}
++
++	private void check(SessionFactoryScope scope, String predicate) {
++		scope.inTransaction( session -> {
++			var query = session.createQuery( "select c.id from TupleCar c where " + predicate, Integer.class );
++			query.setParameter( "yr", 2021 );
++			assertEquals( List.of( 1 ), query.setParameter( "maker", Manufacturer.AUDI ).getResultList() );
++			assertEquals( List.of( 2 ), query.setParameter( "maker", Manufacturer.BMW ).getResultList() );
++		} );
++	}
++
++	public enum Manufacturer {
++		AUDI, BMW
++	}
++
++	@Entity(name = "TupleCar")
++	public static class Car {
++		@Id int id;
++		@Enumerated(EnumType.STRING) Manufacturer manufacturer;
++		@Enumerated(EnumType.ORDINAL) Manufacturer ordinalMaker;
++		int buildYear;
++
++		public Car() {
++		}
++
++		Car(int id, Manufacturer maker, int buildYear) {
++			this.id = id;
++			this.manufacturer = maker;
++			this.ordinalMaker = maker;
++			this.buildYear = buildYear;
++		}
++	}
++}
