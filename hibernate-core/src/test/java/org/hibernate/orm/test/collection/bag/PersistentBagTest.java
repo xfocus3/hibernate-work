@@ -154,6 +154,26 @@ public class PersistentBagTest {
 		scope.inTransaction( session -> assertNull( session.find( Item.class, itemId ) ) );
 	}
 
+	@Test
+	void queuedClearRetainsOriginalSnapshot(SessionFactoryScope scope) {
+		persistParent( scope );
+		scope.inTransaction( session -> {
+			final var children = (PersistentBag<?>) session.find( BagOwner.class, "parent" ).getChildren();
+			children.clear();
+			assertFalse( Hibernate.isInitialized( children ) );
+			assertFalse( children.iterator().hasNext() );
+			final var snapshot = (java.util.List<?>) children.getStoredSnapshot();
+			assertEquals( 1, snapshot.size() );
+			assertEquals( "old", ( (BagOwner) snapshot.get( 0 ) ).getName() );
+		} );
+		// Clearing only the inverse side did not remove the owning foreign key.
+		scope.inTransaction( session -> {
+			final var children = session.find( BagOwner.class, "parent" ).getChildren();
+			assertEquals( 1, children.size() );
+			assertEquals( "old", ( (BagOwner) children.get( 0 ) ).getName() );
+		} );
+	}
+
 	private static void persistParent(SessionFactoryScope scope) {
 		final var parent = new BagOwner( "parent" );
 		final var child = new BagOwner( "old" );
