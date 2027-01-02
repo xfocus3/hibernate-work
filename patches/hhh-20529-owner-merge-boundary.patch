@@ -1,0 +1,120 @@
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/mapping/inheritance/joined/JoinedOwnerKeyTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/mapping/inheritance/joined/JoinedOwnerKeyTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/mapping/inheritance/joined/JoinedOwnerKeyTest.java
+@@ -0,0 +1,115 @@
++package org.hibernate.orm.test.mapping.inheritance.joined;
++
++import java.io.ByteArrayInputStream;
++import java.nio.charset.StandardCharsets;
++
++import org.hibernate.SessionFactory;
++import org.hibernate.boot.MetadataSources;
++import org.hibernate.exception.ConstraintViolationException;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.ServiceRegistry;
++import org.hibernate.testing.orm.junit.ServiceRegistryScope;
++import org.hibernate.testing.orm.junit.Setting;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++
++@JiraKey("HHH-20529")
++@ServiceRegistry(settings = @Setting(name = "hibernate.hbm2ddl.auto", value = "create-drop"))
++class JoinedOwnerKeyTest {
++	public static class Parent {
++		Long id;
++		Long owner;
++		public Long getId() { return id; }
++		public void setId(Long id) { this.id = id; }
++		public Long getOwner() { return owner; }
++		public void setOwner(Long owner) { this.owner = owner; }
++	}
++
++	public static class Vlan extends Parent {
++		Integer vlan;
++		public Integer getVlan() { return vlan; }
++		public void setVlan(Integer vlan) { this.vlan = vlan; }
++		public Long getLocalOwner() { return getOwner(); }
++		public void setLocalOwner(Long value) { setOwner( value ); }
++	}
++
++	private SessionFactory build(ServiceRegistryScope scope, boolean dynamic) {
++		String xml = """
++				<!DOCTYPE hibernate-mapping PUBLIC "-//Hibernate/Hibernate Mapping DTD 3.0//EN"
++				        "http://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
++				<hibernate-mapping>
++				  <class name="%s" table="parent_entity" lazy="false">
++				    <id name="id" type="long" column="id"><generator class="assigned"/></id>
++				    <property name="owner" column="owner_id" type="long" not-null="true"/>
++				    <joined-subclass name="%s" table="network_vlan" lazy="false" dynamic-update="%s">
++				      <key column="id"/>
++				      <property name="localOwner" column="owner_id" type="long" not-null="true" unique-key="uk_vlan_owner"/>
++				      <property name="vlan" column="vlan_id" type="integer" not-null="true" unique-key="uk_vlan_owner"/>
++				    </joined-subclass>
++				  </class>
++				</hibernate-mapping>
++				""".formatted( Parent.class.getName(), Vlan.class.getName(), dynamic );
++		return new MetadataSources( scope.getRegistry() )
++				.addInputStream( new ByteArrayInputStream( xml.getBytes( StandardCharsets.UTF_8 ) ) )
++				.buildMetadata().buildSessionFactory();
++	}
++
++	@Test
++	void dynamicUpdates(ServiceRegistryScope scope) {
++		verify( scope, true );
++	}
++
++	@Test
++	void distinctPropertyName(ServiceRegistryScope scope) {
++		verify( scope, false );
++	}
++
++	private Vlan vlan(long id, long owner) {
++		var row = new Vlan();
++		row.setId( id );
++		row.setOwner( owner );
++		row.setVlan( 7 );
++		return row;
++	}
++
++	private void verify(ServiceRegistryScope scope, boolean dynamic) {
++		try ( var factory = build( scope, dynamic ) ) {
++			factory.inTransaction( session -> {
++				session.persist( vlan( 1, 11 ) );
++				session.persist( vlan( 2, 12 ) );
++			} );
++			checkColumns( factory, 11 );
++			factory.inTransaction( session -> session.find( Vlan.class, 1L ).setOwner( 13L ) );
++			checkColumns( factory, 13 );
++			Vlan detached = factory.fromTransaction( session -> session.find( Vlan.class, 1L ) );
++			detached.setOwner( 14L );
++			factory.inTransaction( session -> { session.merge( detached ); } );
++			checkColumns( factory, 14 );
++			var failure = assertThrows( ConstraintViolationException.class, () ->
++					factory.inTransaction( session -> {
++						session.persist( vlan( 3, 14 ) );
++						session.flush();
++					} ) );
++			assertEquals( "23505", failure.getSQLState() );
++			var collision = assertThrows( ConstraintViolationException.class, () ->
++					factory.inTransaction( session -> {
++						session.find( Vlan.class, 1L ).setOwner( 12L );
++						session.flush();
++					} ) );
++			assertEquals( "23505", collision.getSQLState() );
++			checkColumns( factory, 14 );
++		}
++	}
++
++	private void checkColumns(SessionFactory factory, long value) {
++		factory.inTransaction( session -> {
++			var row = session.createNativeQuery(
++					"select p.owner_id, v.owner_id from parent_entity p join network_vlan v on v.id=p.id where p.id=1",
++					Object[].class ).getSingleResult();
++			assertEquals( value, ( (Number) row[0] ).longValue() );
++			assertEquals( value, ( (Number) row[1] ).longValue() );
++		} );
++	}
++}
