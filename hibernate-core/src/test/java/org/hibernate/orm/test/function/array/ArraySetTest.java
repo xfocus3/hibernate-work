@@ -23,6 +23,7 @@ import jakarta.persistence.Tuple;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * @author Christian Beikov
@@ -99,6 +100,44 @@ public class ArraySetTest {
 	@JiraKey("HHH-18082")
 	public void testIndexedArrayUpdate(SessionFactoryScope scope) {
 		checkArrayUpdate( scope, "e.theArray[1] = :first, e.theLabel = A, e.theArray[:position] = 'two'" );
+	}
+
+	@Test
+	@JiraKey("HHH-18082")
+	public void testIndexedSwap(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertEquals( 1, session.createMutationQuery( """
+					update EntityWithArrays e set e.theArray[1] = e.theArray[3], e.theArray[3] = e.theArray[1]
+					where e.id = 2
+					""" ).executeUpdate() );
+		} );
+		scope.inTransaction( session -> assertArrayEquals( new String[] { "def", null, "abc" },
+				session.find( EntityWithArrays.class, 2L ).getTheArray() ) );
+	}
+
+	@Test
+	@JiraKey("HHH-18082")
+	public void testIndexedSingle(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertEquals( 1, session.createMutationQuery(
+					"update EntityWithArrays e set e.theArray[3] = 'end' where e.id = 3" ).executeUpdate() );
+		} );
+		scope.inTransaction( session -> assertArrayEquals( new String[] { null, null, "end" },
+				session.find( EntityWithArrays.class, 3L ).getTheArray() ) );
+	}
+
+	@Test
+	@JiraKey("HHH-18082")
+	public void testIndexedInvalidTargets(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			for ( String assignment : List.of(
+					"e.id[1] = 1",
+					"e.theArray[1] = 'a', e.theArray = null",
+					"e.theArray = null, e.theArray[1] = 'a'" ) ) {
+				assertThrows( IllegalArgumentException.class,
+						() -> session.createMutationQuery( "update EntityWithArrays e set " + assignment ) );
+			}
+		} );
 	}
 
 	private void checkArrayUpdate(SessionFactoryScope scope, String assignments) {
