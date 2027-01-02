@@ -1,0 +1,15 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "oracle",
+  "setup_script": "ci/database-start.sh",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.schemavalidation.OracleIntervalValidationTest",
+    "-Pdb=oracle",
+    ":hibernate-core:formatChecks",
+    "--info"
+  ],
+  "reason": "HHH-19546: Validate the explicitly declared Oracle INTERVAL DAY TO SECOND(2) column, check unrelated types remain incompatible and run core formatting."
+}
