@@ -3,6 +3,7 @@ package org.hibernate.annotations;
 import java.lang.annotation.Retention;
 import java.lang.annotation.Target;
 
+import static java.lang.annotation.ElementType.PACKAGE;
 import static java.lang.annotation.ElementType.TYPE;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
 
@@ -11,13 +12,16 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * are generated dynamically, and only include columns which are actually
  * being updated.
  * <p>
+ * When applied to a package, this annotation applies to all entities
+ * in that package, but not to entities in subpackages.
+ * <p>
  * This might result in improved performance if it is common to change
  * only some of the attributes of the entity. However, there is a cost
  * associated with generating the SQL at runtime.
  *
  * @author Steve Ebersole
  */
-@Target( TYPE )
+@Target({ TYPE, PACKAGE })
 @Retention( RUNTIME )
 public @interface DynamicUpdate {
 }
