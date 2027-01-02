@@ -1,0 +1,16 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.stateless.*",
+    "--tests",
+    "org.hibernate.orm.test.refresh.*",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks",
+    "--info"
+  ],
+  "reason": "HHH-20024: Check that stateless refresh restores root values without fetching lazy associations through cascade REFRESH. Run related stateless and refresh tests plus core formatting."
+}
