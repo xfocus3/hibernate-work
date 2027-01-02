@@ -1,0 +1,14 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "postgresql",
+  "setup_script": "ci/database-start.sh",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.function.array.*",
+    "-Pdb=postgresql",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "HHH-18082: Run the array suite with the PostgreSQL service, including multiple positions, insert conflict, nested reads and SQL rendering."
+}
