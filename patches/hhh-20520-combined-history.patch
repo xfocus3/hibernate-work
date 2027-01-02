@@ -1,0 +1,126 @@
+diff --git a/hibernate-core/src/test/java/org/hibernate/temporal/audit/CombinedHistoryTest.java b/hibernate-core/src/test/java/org/hibernate/temporal/audit/CombinedHistoryTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/temporal/audit/CombinedHistoryTest.java
+@@ -0,0 +1,121 @@
++package org.hibernate.temporal.audit;
++
++import java.util.List;
++
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++
++import org.hibernate.annotations.Audited;
++import org.hibernate.annotations.Temporal;
++import org.hibernate.audit.DefaultChangelog;
++import org.hibernate.cfg.StateManagementSettings;
++import org.hibernate.testing.orm.junit.AuditedTest;
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.ServiceRegistry;
++import org.hibernate.testing.orm.junit.SessionFactory;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.hibernate.testing.orm.junit.Setting;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++@JiraKey("HHH-20520")
++@AuditedTest
++@SessionFactory
++@ServiceRegistry(settings = @Setting(name = StateManagementSettings.TEMPORAL_TABLE_STRATEGY, value = "HISTORY_TABLE"))
++class CombinedHistoryTest {
++
++	@Entity(name = "HistoryOnly")
++	@Table(name = "hist_item")
++	@Temporal(rowStart = "effective_from", rowEnd = "effective_to")
++	@Temporal.HistoryTable(name = "hist_item_history")
++	static class HistoryOnly {
++		@Id long id;
++		int price;
++	}
++
++	@Test
++	@DomainModel(annotatedClasses = { HistoryOnly.class, DefaultChangelog.class })
++	@SessionFactory
++	void checkHistoryOnly(SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			var item = new HistoryOnly();
++			item.id = 1L;
++			item.price = 10;
++			session.persist( item );
++		} );
++		scope.inTransaction( session -> {
++			var item = session.find( HistoryOnly.class, 1L );
++			item.price = 20;
++		} );
++		check( scope, "hist_item", List.of( 20 ) );
++		check( scope, "hist_item_history", List.of( 10 ) );
++	}
++
++	@Entity(name = "AuditOnly")
++	@Table(name = "audit_item")
++	@Audited
++	@Audited.Table(name = "audit_item_log", changesetIdColumn = "rev", modificationTypeColumn = "revtype")
++	static class AuditOnly {
++		@Id long id;
++		int price;
++	}
++
++	@Test
++	@DomainModel(annotatedClasses = { AuditOnly.class, DefaultChangelog.class })
++	@SessionFactory
++	void checkAuditOnly(SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			var item = new AuditOnly();
++			item.id = 1L;
++			item.price = 10;
++			session.persist( item );
++		} );
++		scope.inTransaction( session -> {
++			var item = session.find( AuditOnly.class, 1L );
++			item.price = 20;
++		} );
++		check( scope, "audit_item", List.of( 20 ) );
++		check( scope, "audit_item_log", List.of( 10, 20 ) );
++	}
++
++	@Entity(name = "Combined")
++	@Table(name = "both_item")
++	@Temporal(rowStart = "effective_from", rowEnd = "effective_to")
++	@Temporal.HistoryTable(name = "both_item_history")
++	@Audited
++	@Audited.Table(name = "both_item_log", changesetIdColumn = "rev", modificationTypeColumn = "revtype")
++	static class Combined {
++		@Id long id;
++		int price;
++	}
++
++	@Test
++	@DomainModel(annotatedClasses = { Combined.class, DefaultChangelog.class })
++	@SessionFactory
++	void checkCombined(SessionFactoryScope scope) {
++		scope.inTransaction( session -> {
++			var item = new Combined();
++			item.id = 1L;
++			item.price = 10;
++			session.persist( item );
++		} );
++		scope.inTransaction( session -> {
++			var item = session.find( Combined.class, 1L );
++			item.price = 20;
++		} );
++		check( scope, "both_item", List.of( 20 ) );
++		check( scope, "both_item_log", List.of( 10, 20 ) );
++		check( scope, "both_item_history", List.of( 10 ) );
++	}
++
++	private void check(SessionFactoryScope scope, String table, List<Integer> expected) {
++		scope.inSession( session -> {
++			var rows = session.createNativeQuery( "select price from " + table + " order by price", Integer.class ).list();
++			System.out.println( "History probe " + table + ": " + rows );
++			assertEquals( expected, rows, table );
++		} );
++	}
++}
