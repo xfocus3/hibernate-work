@@ -1,8 +1,8 @@
-diff --git a/hibernate-core/src/test/java/org/hibernate/temporal/audit/CombinedHistoryTest.java b/hibernate-core/src/test/java/org/hibernate/temporal/audit/CombinedHistoryTest.java
+diff --git a/hibernate-core/src/test/java/org/hibernate/temporal/audit/HistoryOnlyHistoryProbeTest.java b/hibernate-core/src/test/java/org/hibernate/temporal/audit/HistoryOnlyHistoryProbeTest.java
 new file mode 100644
 --- /dev/null
-+++ b/hibernate-core/src/test/java/org/hibernate/temporal/audit/CombinedHistoryTest.java
-@@ -0,0 +1,121 @@
++++ b/hibernate-core/src/test/java/org/hibernate/temporal/audit/HistoryOnlyHistoryProbeTest.java
+@@ -0,0 +1,62 @@
 +package org.hibernate.temporal.audit;
 +
 +import java.util.List;
@@ -30,8 +30,8 @@ new file mode 100644
 +@AuditedTest
 +@SessionFactory
 +@ServiceRegistry(settings = @Setting(name = StateManagementSettings.TEMPORAL_TABLE_STRATEGY, value = "HISTORY_TABLE"))
-+class CombinedHistoryTest {
-+
++@DomainModel(annotatedClasses = { HistoryOnlyHistoryProbeTest.HistoryOnly.class, DefaultChangelog.class })
++class HistoryOnlyHistoryProbeTest {
 +	@Entity(name = "HistoryOnly")
 +	@Table(name = "hist_item")
 +	@Temporal(rowStart = "effective_from", rowEnd = "effective_to")
@@ -42,8 +42,6 @@ new file mode 100644
 +	}
 +
 +	@Test
-+	@DomainModel(annotatedClasses = { HistoryOnly.class, DefaultChangelog.class })
-+	@SessionFactory
 +	void checkHistoryOnly(SessionFactoryScope scope) {
 +		scope.inTransaction( session -> {
 +			var item = new HistoryOnly();
@@ -59,6 +57,48 @@ new file mode 100644
 +		check( scope, "hist_item_history", List.of( 10 ) );
 +	}
 +
++	private void check(SessionFactoryScope scope, String table, List<Integer> expected) {
++		scope.inSession( session -> {
++			var rows = session.createNativeQuery( "select price from " + table + " order by price", Integer.class ).list();
++			System.out.println( "History probe " + table + ": " + rows );
++			assertEquals( expected, rows, table );
++		} );
++	}
++}
+diff --git a/hibernate-core/src/test/java/org/hibernate/temporal/audit/AuditOnlyHistoryProbeTest.java b/hibernate-core/src/test/java/org/hibernate/temporal/audit/AuditOnlyHistoryProbeTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/temporal/audit/AuditOnlyHistoryProbeTest.java
+@@ -0,0 +1,62 @@
++package org.hibernate.temporal.audit;
++
++import java.util.List;
++
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++
++import org.hibernate.annotations.Audited;
++import org.hibernate.annotations.Temporal;
++import org.hibernate.audit.DefaultChangelog;
++import org.hibernate.cfg.StateManagementSettings;
++import org.hibernate.testing.orm.junit.AuditedTest;
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.ServiceRegistry;
++import org.hibernate.testing.orm.junit.SessionFactory;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.hibernate.testing.orm.junit.Setting;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++@JiraKey("HHH-20520")
++@AuditedTest
++@SessionFactory
++@ServiceRegistry(settings = @Setting(name = StateManagementSettings.TEMPORAL_TABLE_STRATEGY, value = "HISTORY_TABLE"))
++@DomainModel(annotatedClasses = { AuditOnlyHistoryProbeTest.AuditOnly.class, DefaultChangelog.class })
++class AuditOnlyHistoryProbeTest {
 +	@Entity(name = "AuditOnly")
 +	@Table(name = "audit_item")
 +	@Audited
@@ -69,8 +109,6 @@ new file mode 100644
 +	}
 +
 +	@Test
-+	@DomainModel(annotatedClasses = { AuditOnly.class, DefaultChangelog.class })
-+	@SessionFactory
 +	void checkAuditOnly(SessionFactoryScope scope) {
 +		scope.inTransaction( session -> {
 +			var item = new AuditOnly();
@@ -86,6 +124,48 @@ new file mode 100644
 +		check( scope, "audit_item_log", List.of( 10, 20 ) );
 +	}
 +
++	private void check(SessionFactoryScope scope, String table, List<Integer> expected) {
++		scope.inSession( session -> {
++			var rows = session.createNativeQuery( "select price from " + table + " order by price", Integer.class ).list();
++			System.out.println( "History probe " + table + ": " + rows );
++			assertEquals( expected, rows, table );
++		} );
++	}
++}
+diff --git a/hibernate-core/src/test/java/org/hibernate/temporal/audit/CombinedHistoryProbeTest.java b/hibernate-core/src/test/java/org/hibernate/temporal/audit/CombinedHistoryProbeTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/temporal/audit/CombinedHistoryProbeTest.java
+@@ -0,0 +1,65 @@
++package org.hibernate.temporal.audit;
++
++import java.util.List;
++
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++
++import org.hibernate.annotations.Audited;
++import org.hibernate.annotations.Temporal;
++import org.hibernate.audit.DefaultChangelog;
++import org.hibernate.cfg.StateManagementSettings;
++import org.hibernate.testing.orm.junit.AuditedTest;
++import org.hibernate.testing.orm.junit.DomainModel;
++import org.hibernate.testing.orm.junit.JiraKey;
++import org.hibernate.testing.orm.junit.ServiceRegistry;
++import org.hibernate.testing.orm.junit.SessionFactory;
++import org.hibernate.testing.orm.junit.SessionFactoryScope;
++import org.hibernate.testing.orm.junit.Setting;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++@JiraKey("HHH-20520")
++@AuditedTest
++@SessionFactory
++@ServiceRegistry(settings = @Setting(name = StateManagementSettings.TEMPORAL_TABLE_STRATEGY, value = "HISTORY_TABLE"))
++@DomainModel(annotatedClasses = { CombinedHistoryProbeTest.Combined.class, DefaultChangelog.class })
++class CombinedHistoryProbeTest {
 +	@Entity(name = "Combined")
 +	@Table(name = "both_item")
 +	@Temporal(rowStart = "effective_from", rowEnd = "effective_to")
@@ -98,8 +178,6 @@ new file mode 100644
 +	}
 +
 +	@Test
-+	@DomainModel(annotatedClasses = { Combined.class, DefaultChangelog.class })
-+	@SessionFactory
 +	void checkCombined(SessionFactoryScope scope) {
 +		scope.inTransaction( session -> {
 +			var item = new Combined();
