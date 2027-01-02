@@ -174,16 +174,24 @@ diff --git a/tooling/metamodel-generator/src/main/java/org/hibernate/processor/a
  			&& !isUpdate
  			&& !isNative
  			&& !isReactive();
-@@ -462,7 +462,8 @@
+@@ -459,11 +459,12 @@
  			declaration
- 					.append( ", " )
- 					// Never null because this is called only when useAugmentedQuery() is true
+ 					.append( "\tvar _reference = _builder.augment(" );
+ 			createQueryReference( declaration );
+-			declaration
+-					.append( ", " )
+-					// Never null because this is called only when useAugmentedQuery() is true
 -					.append( annotationMetaEntity.importType( selection.resultTypeName() ) )
-+					.append( annotationMetaEntity.importType( selection == null
-+							? castNonNull( returnTypeClass ) : selection.resultTypeName() ) )
- 					.append( ".class, _query -> {\n\t" );
+-					.append( ".class, _query -> {\n\t" );
++			if ( selection != null ) {
++				declaration.append( ", " )
++						.append( annotationMetaEntity.importType( selection.resultTypeName() ) )
++						.append( ".class" );
++			}
++			declaration.append( ", _query -> {\n\t" );
  		}
  		else {
+ 			declaration
 @@ -478,7 +479,9 @@
  		applyCriteriaRestrictionParameters( declaration, paramTypes, "\t\t", false );
  		// Never null because this is called only when useAugmentedQuery() is true
