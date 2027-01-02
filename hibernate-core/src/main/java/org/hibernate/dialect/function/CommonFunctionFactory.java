@@ -3328,7 +3328,19 @@ public class CommonFunctionFactory {
 	 * H2 array_get() function via bracket syntax
 	 */
 	public void arrayGet_h2() {
-		functionRegistry.patternDescriptorBuilder( "array_get", "case when array_length(?1)>=?2 then ?1[?2] end" )
+		arrayGetPattern( "case when array_length(?1)>=?2 then ?1[?2] end" );
+	}
+
+	/**
+	 * HSQLDB can't resolve a correlated unnest() inside the subquery used for array_set().
+	 * Guard both bounds since an invalid subscript raises an error instead of returning null.
+	 */
+	public void arrayGet_hsql() {
+		arrayGetPattern( "case when ?2 between 1 and cardinality(?1) then ?1[?2] end" );
+	}
+
+	private void arrayGetPattern(String pattern) {
+		functionRegistry.patternDescriptorBuilder( "array_get", pattern )
 				.setReturnTypeResolver( ElementViaArrayArgumentReturnTypeResolver.DEFAULT_INSTANCE )
 				.setArgumentsValidator(
 						StandardArgumentsValidators.composite(
