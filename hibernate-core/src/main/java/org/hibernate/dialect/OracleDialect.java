@@ -206,6 +206,7 @@ import static org.hibernate.type.SqlTypes.DOUBLE;
 import static org.hibernate.type.SqlTypes.FLOAT;
 import static org.hibernate.type.SqlTypes.GEOMETRY;
 import static org.hibernate.type.SqlTypes.INTEGER;
+import static org.hibernate.type.SqlTypes.INTERVAL_SECOND;
 import static org.hibernate.type.SqlTypes.JSON;
 import static org.hibernate.type.SqlTypes.MATERIALIZED_BLOB;
 import static org.hibernate.type.SqlTypes.MATERIALIZED_CLOB;
@@ -1122,6 +1123,13 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 		// be returned (via its RETURNING clause).  No other driver seems to
 		// support this overloaded version.
 		properties.setProperty( org.hibernate.cfg.AvailableSettings.USE_GET_GENERATED_KEYS, "true" );
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public boolean equivalentTypes(int typeCode1, int typeCode2) {
+		return typeCode1 == INTERVAL_SECOND && typeCode2 == OracleTypes.INTERVALDS
+			|| super.equivalentTypes( typeCode1, typeCode2 );
 	}
 
 	@Override
