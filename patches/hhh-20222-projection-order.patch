@@ -1,0 +1,100 @@
+diff --git a/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/ProjectionOrderTest.java b/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/ProjectionOrderTest.java
+new file mode 100644
+--- /dev/null
++++ b/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/ProjectionOrderTest.java
+@@ -0,0 +1,35 @@
++package org.hibernate.processor.test.dao;
++
++import org.hibernate.processor.test.util.CompilationTest;
++import org.hibernate.processor.test.util.WithClasses;
++import org.junit.jupiter.api.Test;
++
++import static org.hibernate.processor.test.util.TestUtil.getMetaModelSourceAsString;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++@CompilationTest
++class ProjectionOrderTest {
++	@Test
++	@WithClasses({ Book.class, OrderedBooks.class })
++	void entityResult() {
++		check( OrderedBooks.class );
++	}
++
++	@Test
++	@WithClasses({ Book.class, OrderedTitles.class })
++	void scalarResult() {
++		check( OrderedTitles.class );
++	}
++
++	@Test
++	@WithClasses({ Book.class, OrderedTitlesWithoutPrimary.class })
++	void noPrimaryEntity() {
++		check( OrderedTitlesWithoutPrimary.class );
++	}
++
++	private static void check(Class<?> type) {
++		var source = getMetaModelSourceAsString( type, true );
++		System.out.println( type.getSimpleName() + " generated: " + source );
++		assertTrue( source.contains( "Book.class, \"title\"" ) || source.toLowerCase().contains( "order by" ), source );
++	}
++}
+diff --git a/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/OrderedBooks.java b/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/OrderedBooks.java
+new file mode 100644
+--- /dev/null
++++ b/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/OrderedBooks.java
+@@ -0,0 +1,15 @@
++package org.hibernate.processor.test.dao;
++
++import java.util.List;
++
++import jakarta.data.repository.DataRepository;
++import jakarta.data.repository.OrderBy;
++import jakarta.data.repository.Query;
++import jakarta.data.repository.Repository;
++
++@Repository
++public interface OrderedBooks extends DataRepository<Book, String> {
++	@Query("select b from Book b")
++	@OrderBy("title")
++	List<Book> ordered();
++}
+diff --git a/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/OrderedTitles.java b/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/OrderedTitles.java
+new file mode 100644
+--- /dev/null
++++ b/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/OrderedTitles.java
+@@ -0,0 +1,15 @@
++package org.hibernate.processor.test.dao;
++
++import java.util.List;
++
++import jakarta.data.repository.DataRepository;
++import jakarta.data.repository.OrderBy;
++import jakarta.data.repository.Query;
++import jakarta.data.repository.Repository;
++
++@Repository
++public interface OrderedTitles extends DataRepository<Book, String> {
++	@Query("select b.title from Book b")
++	@OrderBy("title")
++	List<String> ordered();
++}
+diff --git a/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/OrderedTitlesWithoutPrimary.java b/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/OrderedTitlesWithoutPrimary.java
+new file mode 100644
+--- /dev/null
++++ b/tooling/metamodel-generator/src/test/java/org/hibernate/processor/test/dao/OrderedTitlesWithoutPrimary.java
+@@ -0,0 +1,15 @@
++package org.hibernate.processor.test.dao;
++
++import java.util.List;
++
++import jakarta.data.repository.DataRepository;
++import jakarta.data.repository.OrderBy;
++import jakarta.data.repository.Query;
++import jakarta.data.repository.Repository;
++
++@Repository
++public interface OrderedTitlesWithoutPrimary {
++	@Query("select b.title from Book b")
++	@OrderBy("title")
++	List<String> ordered();
++}
