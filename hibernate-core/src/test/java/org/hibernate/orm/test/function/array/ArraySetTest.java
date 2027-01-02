@@ -50,6 +50,37 @@ public class ArraySetTest {
 	}
 
 	@Test
+	public void testSimultaneousSwap(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final int updated = session.createMutationQuery( """
+					update EntityWithArrays e set e.theArray =
+					    array_set(array_set(e.theArray, 1, e.theArray[3]), 3, e.theArray[1])
+					where e.id = 2
+					""" ).executeUpdate();
+			assertEquals( 1, updated );
+		} );
+		scope.inTransaction( session -> assertArrayEquals( new String[] { "def", null, "abc" },
+				session.find( EntityWithArrays.class, 2L ).getTheArray() ) );
+	}
+
+	@Test
+	public void testSimultaneousPositions(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final int updated = session.createMutationQuery( """
+					update EntityWithArrays e set e.theArray =
+					    array_set(array_set(e.theArray, array_length(e.theArray), :last), 1, :first)
+					where e.id = 2
+					""" )
+					.setParameter( "last", "end" )
+					.setParameter( "first", "begin" )
+					.executeUpdate();
+			assertEquals( 1, updated );
+		} );
+		scope.inTransaction( session -> assertArrayEquals( new String[] { "begin", null, "end" },
+				session.find( EntityWithArrays.class, 2L ).getTheArray() ) );
+	}
+
+	@Test
 	public void testBoundaryZero(SessionFactoryScope scope) {
 		checkBoundary( scope, 0 );
 	}
