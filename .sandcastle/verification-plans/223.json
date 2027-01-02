@@ -1,0 +1,15 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "postgresql",
+  "setup_script": "ci/database-start.sh",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.mapping.embeddable.StructUpsertTest",
+    "-Pdb=postgresql",
+    ":hibernate-core:formatChecks",
+    "--info"
+  ],
+  "reason": "Verify stateless insert, update and both upsert entry points on a PostgreSQL composite address. Read back both fields and run core formatting."
+}
