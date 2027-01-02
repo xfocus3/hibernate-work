@@ -1,0 +1,21 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "h2",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.jpa.callbacks.*",
+    "--tests",
+    "org.hibernate.orm.test.callback.*",
+    "--tests",
+    "org.hibernate.orm.test.version.*",
+    "--tests",
+    "org.hibernate.orm.test.flush.*",
+    "--tests",
+    "org.hibernate.orm.test.actionqueue.*",
+    "-Pdb=h2",
+    ":hibernate-core:formatChecks"
+  ],
+  "reason": "HHH-21567: Check insert callbacks, version increments, flush processing and action ordering on H2."
+}
