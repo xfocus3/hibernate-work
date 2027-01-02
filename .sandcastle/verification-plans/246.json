@@ -1,0 +1,15 @@
+{
+  "build_tool": "gradle",
+  "java_version": "25",
+  "database": "postgresql",
+  "setup_script": "ci/database-start.sh",
+  "arguments": [
+    "hibernate-core:test",
+    "--tests",
+    "org.hibernate.orm.test.mapping.embeddable.StructArraySchemaTest",
+    "-Pdb=postgresql",
+    ":hibernate-core:formatChecks",
+    "--info"
+  ],
+  "reason": "HHH-19545: Compare PostgreSQL array namespaces for unqualified and qualified JDBC binding with separate ORM composite arrays across two schemas in one transaction."
+}
