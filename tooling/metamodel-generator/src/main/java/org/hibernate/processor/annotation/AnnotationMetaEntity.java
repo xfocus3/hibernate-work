@@ -4233,10 +4233,22 @@ public class AnnotationMetaEntity extends AnnotationMeta implements AnnotationMe
 //		final DeclaredType resultType = resultType( method, returnType, mirror, value );
 		final var validationResultType =
 				resultType( method, validationReturnType, mirror, value );
-			final List<OrderBy> orderBys =
-					validationResultType == null
-							? emptyList()
-							: orderByList( method, (TypeElement) validationResultType.asElement() );
+		final TypeElement resultEntity = validationResultType == null
+				? null : (TypeElement) validationResultType.asElement();
+		final TypeElement orderingRoot;
+		if ( !isNative && !isReactive() && entity == null && resultEntity != null
+				&& !hasAnnotation( resultEntity, ENTITY )
+				&& hasAnnotation( method, JD_ORDER_BY, JD_ORDER_BY_LIST )
+				&& hasSelectClause( queryString ) ) {
+			final var rootName = queryRootEntityName( queryString );
+			orderingRoot = rootName == null ? null : entityTypeForEntityName( rootName );
+		}
+		else {
+			orderingRoot = null;
+		}
+		final var orderType = orderingRoot == null ? resultEntity : orderingRoot;
+		final List<OrderBy> orderBys = orderType == null ? emptyList() : orderByList( method, orderType );
+		final var selectionRoot = querySelection == null ? orderingRoot : entity;
 
 		final String processedQuery;
 		if ( isNative ) {
@@ -4286,7 +4298,7 @@ public class AnnotationMetaEntity extends AnnotationMeta implements AnnotationMe
 						sessionType[1],
 						orderBys,
 						querySelection,
-						entity == null ? null : entity.getQualifiedName().toString(),
+						selectionRoot == null ? null : selectionRoot.getQualifiedName().toString(),
 						context.addNonnullAnnotation(),
 						jakartaDataRepository,
 						fullReturnType( method ),
