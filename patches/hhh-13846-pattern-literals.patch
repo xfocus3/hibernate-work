@@ -1,0 +1,82 @@
+diff --git a/hibernate-core/src/test/java/org/hibernate/orm/test/query/hql/PatternEscapeTest.java b/hibernate-core/src/test/java/org/hibernate/orm/test/query/hql/PatternEscapeTest.java
+new file mode 100644
+--- /dev/null
++++ b/hibernate-core/src/test/java/org/hibernate/orm/test/query/hql/PatternEscapeTest.java
+@@ -0,0 +1,77 @@
++package org.hibernate.orm.test.query.hql;
++
++import java.lang.reflect.Proxy;
++import java.util.List;
++
++import org.hibernate.query.sqm.produce.function.internal.PatternRenderer;
++import org.hibernate.sql.ast.spi.query.expression.Star;
++import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
++import org.hibernate.testing.orm.junit.JiraKey;
++
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++@JiraKey("HHH-13846")
++class PatternEscapeTest {
++	@Test
++	void literalOnly() {
++		assertEquals( "'a?b'", render( "'a??b'" ) );
++	}
++
++	@Test
++	void regularExpression() {
++		assertEquals( "regexp_replace(a,'[?@]','')", render( "regexp_replace(?1,'[??@]','')", new Star() ) );
++	}
++
++	@Test
++	void adjacentParameters() {
++		assertEquals( "baab", render( "?2?1?1?2", new Star(), new Star() ) );
++	}
++
++	@Test
++	void escapedDigitsAndTrailingEscape() {
++		assertEquals( "?2a?", render( "??2?1??", new Star() ) );
++	}
++
++	@Test
++	void repeatedEscapes() {
++		assertEquals( "??a", render( "?????1", new Star() ) );
++	}
++
++	@Test
++	void variadic() {
++		var pattern = "f('??',?1,?2...)";
++		assertTrue( new PatternRenderer( pattern ).hasVarargs() );
++		assertEquals( "f('?',a,b,c)", render( pattern, new Star(), new Star(), new Star() ) );
++	}
++
++	@Test
++	void missingIndex() {
++		for ( String pattern : List.of( "?", "f(?)", "???" ) ) {
++			var failure = assertThrows( IllegalArgumentException.class, () -> new PatternRenderer( pattern ) );
++			assertTrue( failure.getMessage().contains( "Missing parameter index" ) );
++		}
++	}
++
++	private String render(String pattern, Star... arguments) {
++		var renderer = new PatternRenderer( pattern );
++		if ( !renderer.hasVarargs() ) {
++			assertEquals( arguments.length, renderer.getParamCount() );
++		}
++		var sql = new StringBuilder();
++		var nodes = List.of( arguments );
++		var translator = (SqlAstTranslator<?>) Proxy.newProxyInstance(
++				SqlAstTranslator.class.getClassLoader(), new Class<?>[] { SqlAstTranslator.class },
++				(proxy, method, args) -> {
++					assertEquals( "render", method.getName() );
++					sql.append( (char) ( 'a' + nodes.indexOf( args[0] ) ) );
++					return null;
++				}
++		);
++		renderer.render( sql::append, nodes, translator );
++		return sql.toString();
++	}
++}
