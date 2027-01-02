@@ -38,7 +38,8 @@ public class ArraySetRenderingTest {
 		result.accept( null );
 		final String statement = sql.toString();
 		assertEquals( 2, statement.split( "source_array", -1 ).length - 1 );
-		assertEquals( 1, statement.split( "array_agg", -1 ).length - 1 );
+		assertEquals( 1, statement.split( "select ", -1 ).length - 1 );
+		assertTrue( statement.contains( "order by i.idx" ) );
 		assertTrue( statement.contains( "value_8" ) );
 		assertTrue( statement.indexOf( "value_8" ) < statement.indexOf( "value_1" ) );
 	}
