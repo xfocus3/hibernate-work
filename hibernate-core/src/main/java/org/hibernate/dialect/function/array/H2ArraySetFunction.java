@@ -30,24 +30,21 @@ public class H2ArraySetFunction extends ArraySetUnnestFunction {
 		final Expression arrayExpression = (Expression) sqlAstArguments.get( 0 );
 		final Expression indexExpression = (Expression) sqlAstArguments.get( 1 );
 		final Expression elementExpression = (Expression) sqlAstArguments.get( 2 );
-		sqlAppender.append( "(select array_agg(case when i.idx=");
+		// Build the array in index order without aggregating a correlated update target.
+		sqlAppender.append( "array(select case when i.idx=" );
 		indexExpression.accept( walker );
-		sqlAppender.append(" then " );
+		sqlAppender.append( " then " );
 		elementExpression.accept( walker );
-		sqlAppender.append(" when " );
+		sqlAppender.append( " when i.idx<=cardinality(" );
 		arrayExpression.accept( walker );
-		sqlAppender.append(" is not null and i.idx<=cardinality(");
+		sqlAppender.append( ") then " );
 		arrayExpression.accept( walker );
-		sqlAppender.append(") then ");
-		arrayExpression.accept( walker );
-		sqlAppender.append("[i.idx] end) from system_range(1," );
+		sqlAppender.append( "[i.idx] end from system_range(1," );
 		sqlAppender.append( Integer.toString( maximumArraySize ) );
-		sqlAppender.append( ") i(idx) where i.idx<=greatest(case when ");
+		sqlAppender.append( ") i(idx) where i.idx<=greatest(coalesce(cardinality(" );
 		arrayExpression.accept( walker );
-		sqlAppender.append(" is not null then cardinality(" );
-		arrayExpression.accept( walker );
-		sqlAppender.append( ") else 0 end," );
+		sqlAppender.append( "),0)," );
 		indexExpression.accept( walker );
-		sqlAppender.append( "))" );
+		sqlAppender.append( ") order by i.idx)" );
 	}
 }
