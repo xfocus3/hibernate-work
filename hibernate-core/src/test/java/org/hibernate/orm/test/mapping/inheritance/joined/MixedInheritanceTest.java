@@ -248,7 +248,6 @@ public class MixedInheritanceTest {
 
 	@Entity(name = "ForeignCustomer")
 	@Table(name = "ForeignCustomer")
-	@Inheritance(strategy = InheritanceType.SINGLE_TABLE)
 	@DiscriminatorColumn(name = "cust_type")
 	@DiscriminatorValue("FC")
 	public static class ForeignCustomer extends Customer {
