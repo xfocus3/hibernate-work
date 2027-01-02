@@ -24,6 +24,7 @@ import static org.hibernate.query.sqm.function.AbstractSqmSelfRenderingFunctionD
 
 /**
  * Delegate for handling function "templates".
+ * Use {@code ??} for a literal question mark and {@code ?1}, {@code ?2}, etc. for arguments.
  *
  * @author Steve Ebersole
  */
@@ -68,7 +69,11 @@ public class PatternRenderer {
 		final int len = pattern.length();
 		while ( i < len ) {
 			char c = pattern.charAt( i );
-			if ( c == '?' ) {
+			if ( c == '?' && i + 1 < len && pattern.charAt( i + 1 ) == '?' ) {
+				chunk.append( '?' );
+				i++;
+			}
+			else if ( c == '?' ) {
 				chunkList.add( chunk.toString() );
 				chunk.setLength(0);
 
