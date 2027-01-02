@@ -200,7 +200,6 @@ public class MixedInheritanceTest {
 	}
 
 	@Entity(name = "Customer")
-	@Inheritance(strategy = InheritanceType.SINGLE_TABLE)
 	@Table(name = "customer")
 	@DiscriminatorColumn(name = "cust_type")
 	public static class Customer extends Person {

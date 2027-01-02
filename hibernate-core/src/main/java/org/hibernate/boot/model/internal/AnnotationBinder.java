@@ -35,7 +35,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static jakarta.persistence.InheritanceType.SINGLE_TABLE;
 import static org.hibernate.boot.model.internal.AnnotatedClassType.EMBEDDABLE;
 import static org.hibernate.boot.model.internal.AnnotatedClassType.ENTITY;
 import static org.hibernate.boot.model.internal.EntityBinder.bindEntityClass;
@@ -576,9 +575,8 @@ public final class AnnotationBinder {
 		final var inheritanceType = state.getType();
 		final var superclassInheritanceType = superclassState.getType();
 		if ( inheritanceType != null && superclassInheritanceType != null ) {
-			final boolean nonDefault = SINGLE_TABLE != inheritanceType;
 			final boolean mixingStrategy = inheritanceType != superclassInheritanceType;
-			if ( nonDefault && mixingStrategy ) {
+			if ( mixingStrategy && classDetails.hasDirectAnnotationUsage( Inheritance.class ) ) {
 				throw new AnnotationException( "Entity '" + classDetails.getName()
 						+ "' may not override the inheritance mapping strategy '" + superclassInheritanceType
 						+ "' of its hierarchy"
