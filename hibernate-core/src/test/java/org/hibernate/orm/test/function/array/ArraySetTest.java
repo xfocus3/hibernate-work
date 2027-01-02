@@ -145,6 +145,17 @@ public class ArraySetTest {
 		} );
 	}
 
+	@Test
+	@JiraKey("HHH-18082")
+	public void testIndexedConflict(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.createMutationQuery( """
+				insert into EntityWithArrays (id) values (2L)
+				on conflict (id) do update set theArray[1] = 'first', theArray[2] = 'second'
+				""" ).executeUpdate() );
+		scope.inTransaction( session -> assertArrayEquals( new String[] { "first", "second", "def" },
+				session.find( EntityWithArrays.class, 2L ).getTheArray() ) );
+	}
+
 	private void checkArrayUpdate(SessionFactoryScope scope, String assignments) {
 		scope.inTransaction( session -> {
 			final int updated = session.createMutationQuery( "update EntityWithArrays e set " + assignments )
